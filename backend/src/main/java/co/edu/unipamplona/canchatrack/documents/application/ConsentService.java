@@ -32,4 +32,19 @@ public class ConsentService implements ConsentRecorder {
         }
         store.insertAuthenticatedAcceptance(guardianId, playerId, kind, versionText);
     }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void recordUploadedEvidence(UUID guardianId, UUID playerId, ConsentKind kind, String versionText,
+                                       UUID evidenceFileId, UUID recordedBy) {
+        Objects.requireNonNull(guardianId, "guardianId");
+        Objects.requireNonNull(playerId, "playerId");
+        Objects.requireNonNull(kind, "kind");
+        Objects.requireNonNull(evidenceFileId, "evidenceFileId");
+        Objects.requireNonNull(recordedBy, "recordedBy");
+        if (versionText == null || versionText.isBlank() || versionText.length() > MAX_VERSION_TEXT) {
+            throw new IllegalArgumentException("versionText is required (max " + MAX_VERSION_TEXT + " characters)");
+        }
+        store.insertUploadedEvidence(guardianId, playerId, kind, versionText, evidenceFileId, recordedBy);
+    }
 }

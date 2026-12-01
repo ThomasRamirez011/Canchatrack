@@ -15,6 +15,7 @@ import co.edu.unipamplona.canchatrack.audit.api.AuditRecord;
 import co.edu.unipamplona.canchatrack.documents.api.ConsentKind;
 import co.edu.unipamplona.canchatrack.documents.api.EnrollmentDocuments.Attachment;
 import co.edu.unipamplona.canchatrack.documents.api.EnrollmentDocuments.Problem;
+import co.edu.unipamplona.canchatrack.players.application.CommitteeFakes.FakeFiles;
 import co.edu.unipamplona.canchatrack.players.application.Fakes.FakeCalls;
 import co.edu.unipamplona.canchatrack.players.application.Fakes.FakeDocuments;
 import co.edu.unipamplona.canchatrack.players.application.Fakes.FakeGuardians;
@@ -37,6 +38,7 @@ class EnrollmentServiceTest {
     private final RecordingConsents consents = new RecordingConsents();
     private final FakeDocuments documents = new FakeDocuments();
     private final RecordingAudit audit = new RecordingAudit();
+    private final FakeFiles files = new FakeFiles();
     private EnrollmentService service;
 
     private final UUID userId = UUID.randomUUID();
@@ -44,7 +46,7 @@ class EnrollmentServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new EnrollmentService(calls, players, enrollments, guardians, consents, documents, audit,
+        service = new EnrollmentService(calls, players, enrollments, guardians, consents, documents, files, audit,
                 new EnrollmentSettings("v1"), Fakes.CLOCK);
         guardianId = guardians.register(userId);
     }
@@ -336,5 +338,198 @@ class EnrollmentServiceTest {
 
         assertThat(plain.documents()).isEmpty();
         assertThat(nulls.documents()).isEmpty();
+    }
+
+    // ---------- inscripción asistida por la coordinación ----------
+
+    private final UUID coordinatorId = UUID.randomUUID();
+
+    private SubmitAssistedEnrollmentCommand assisted(UUID callId, UUID guardian, String documentNumber, UUID evidence) {
+        return new SubmitAssistedEnrollmentCommand(callId, guardian, "Juan", "Pérez", "TI", documentNumber,
+                LocalDate.of(2014, 3, 9), "Madre", evidence, List.of());
+    }
+
+    private EnrollmentReceipt submitAssisted(SubmitAssistedEnrollmentCommand command) {
+        return service.submitAssisted(coordinatorId, command, null, "JUnit");
+    }
+
+    private UUID coordinatorFile() {
+        return files.add();
+    }
+
+    @Test
+    void theCoordinatorFilesOnBehalfOfAGuardianRecordingTheSignedFormAsEvidenceForBothConsents() {
+        CallInfo call = calls.add(Fakes.call(CallStatus.PUBLISHED, true));
+        UUID evidence = coordinatorFile();
+
+        EnrollmentReceipt receipt = submitAssisted(assisted(call.id(), guardianId, " ti-2001 ", evidence));
+
+        assertThat(receipt.filingCode()).isEqualTo("RAD-000001");
+        assertThat(receipt.playerStatus()).isEqualTo(PlayerStatus.SUBMITTED);
+        assertThat(players.byNumber("TI-2001").firstName()).isEqualTo("Juan");
+        assertThat(players.isLinkedGuardian(receipt.playerId(), guardianId)).isTrue();
+        assertThat(players.primaryGuardian.get(receipt.playerId())).isEqualTo(guardianId);
+        assertThat(enrollments.rows).singleElement().satisfies(row -> assertThat(row.guardianId()).isEqualTo(guardianId));
+        assertThat(consents.entries).isEmpty(); // no hay aceptación autenticada: el respaldo es el archivo firmado
+        assertThat(consents.evidence).extracting(Fakes.RecordingConsents.Evidence::kind)
+                .containsExactly(ConsentKind.DATA_PROCESSING, ConsentKind.PARTICIPATION);
+        assertThat(consents.evidence).allSatisfy(e -> {
+            assertThat(e.guardianId()).isEqualTo(guardianId);
+            assertThat(e.fileId()).isEqualTo(evidence);
+            assertThat(e.recordedBy()).isEqualTo(coordinatorId);
+            assertThat(e.versionText()).isEqualTo("v1");
+        });
+        assertThat(documents.checkedFor).containsExactly(coordinatorId);
+    }
+
+    @Test
+    void theAssistedFilingIsAuditedWithTheCoordinatorAndCarriesNoPersonalData() {
+        CallInfo call = calls.add(Fakes.call(CallStatus.PUBLISHED, true));
+        UUID evidence = coordinatorFile();
+
+        submitAssisted(assisted(call.id(), guardianId, "TI-2001", evidence));
+
+        assertThat(audit.inTransaction).singleElement().satisfies(r -> {
+            assertThat(r.action()).isEqualTo("ENROLLMENT_SUBMITTED_ASSISTED");
+            assertThat(r.actorId()).isEqualTo(coordinatorId);
+            assertThat(r.actorRole()).isEqualTo("COORDINATOR");
+            assertThat(r.afterJson()).contains(guardianId.toString()).contains(evidence.toString())
+                    .doesNotContain("Juan").doesNotContain("Pérez").doesNotContain("TI-2001");
+        });
+        assertThat(audit.independent).isEmpty();
+    }
+
+    @Test
+    void anAssistedFilingNeedsTheSignedFormUploadedByTheCoordinator() {
+        CallInfo call = calls.add(Fakes.call(CallStatus.PUBLISHED, true));
+
+        DomainException missing = thrown(() -> submitAssisted(assisted(call.id(), guardianId, "TI-2001", null)));
+        DomainException foreign = thrown(() -> submitAssisted(assisted(call.id(), guardianId, "TI-2001", UUID.randomUUID())));
+
+        assertThat(missing.getCode()).isEqualTo(ErrorCode.VALIDATION_FAILED);
+        assertThat(errorFields(missing)).containsExactly("consentEvidenceFileId");
+        assertThat(errorFields(foreign)).containsExactly("consentEvidenceFileId");
+        assertThat(players.rows).isEmpty();
+        assertThat(consents.evidence).isEmpty();
+        assertThat(audit.inTransaction).isEmpty();
+    }
+
+    @Test
+    void theSignedFormCannotAlsoBeOneOfTheAttachedDocuments() {
+        CallInfo call = calls.add(Fakes.call(CallStatus.PUBLISHED, true));
+        UUID evidence = coordinatorFile();
+        SubmitAssistedEnrollmentCommand command = new SubmitAssistedEnrollmentCommand(call.id(), guardianId, "Juan", "Pérez",
+                "TI", "TI-2001", LocalDate.of(2014, 3, 9), "Madre", evidence,
+                List.of(new Attachment(UUID.randomUUID(), evidence, null, null, null)));
+
+        DomainException e = thrown(() -> submitAssisted(command));
+
+        assertThat(errorFields(e)).containsExactly("consentEvidenceFileId");
+        assertThat(players.rows).isEmpty();
+    }
+
+    @Test
+    void theGuardianMustBeGivenAndMustExist() {
+        CallInfo call = calls.add(Fakes.call(CallStatus.PUBLISHED, true));
+        UUID evidence = coordinatorFile();
+
+        DomainException none = thrown(() -> submitAssisted(assisted(call.id(), null, "TI-2001", evidence)));
+        DomainException unknown = thrown(() -> submitAssisted(assisted(call.id(), UUID.randomUUID(), "TI-2001", evidence)));
+
+        assertThat(errorFields(none)).containsExactly("guardianId");
+        assertThat(errorFields(unknown)).containsExactly("guardianId");
+        assertThat(players.rows).isEmpty();
+    }
+
+    @Test
+    void assistedValidationErrorsAreReportedTogetherWithThePlayerAndDocumentProblems() {
+        documents.problems.add(new Problem("documents[0].fileId", "El archivo no existe."));
+
+        DomainException e = thrown(() -> submitAssisted(new SubmitAssistedEnrollmentCommand(null, null, "Juan", "Pérez", "XX",
+                "1", LocalDate.of(2999, 1, 1), "x".repeat(41), null, List.of())));
+
+        assertThat(e.getCode()).isEqualTo(ErrorCode.VALIDATION_FAILED);
+        assertThat(errorFields(e)).contains("callId", "guardianId", "player.documentType", "player.documentNumber",
+                "player.birthDate", "relationship", "consentEvidenceFileId", "documents[0].fileId");
+        assertThat(players.rows).isEmpty();
+    }
+
+    @Test
+    void anAssistedFilingOutsideTheWindowIsRejectedWithTheCoordinatorAsActor() {
+        CallInfo call = calls.add(Fakes.call(CallStatus.PUBLISHED, false));
+        UUID evidence = coordinatorFile();
+
+        DomainException e = thrown(() -> submitAssisted(assisted(call.id(), guardianId, "TI-2001", evidence)));
+
+        assertThat(e.getCode()).isEqualTo(ErrorCode.ENROLLMENT_CLOSED);
+        assertThat(audit.independent).singleElement().satisfies(r -> {
+            assertThat(r.action()).isEqualTo("ENROLLMENT_REJECTED");
+            assertThat(r.actorId()).isEqualTo(coordinatorId);
+            assertThat(r.actorRole()).isEqualTo("COORDINATOR");
+            assertThat(r.reason()).isEqualTo("CALL_CLOSED");
+        });
+        assertThat(players.rows).isEmpty();
+    }
+
+    @Test
+    void anAssistedFilingOutsideTheWindowWorksWithTheGuardiansExceptionalEnablement() {
+        CallInfo call = calls.add(Fakes.call(CallStatus.PUBLISHED, false));
+        calls.grantException(call.id(), guardianId);
+
+        EnrollmentReceipt receipt = submitAssisted(assisted(call.id(), guardianId, "TI-2001", coordinatorFile()));
+
+        assertThat(receipt.viaException()).isTrue();
+    }
+
+    @Test
+    void aMissingOrDraftCallIsNotFound() {
+        CallInfo draft = calls.add(Fakes.call(CallStatus.DRAFT, true));
+
+        DomainException unknown = thrown(() -> submitAssisted(assisted(UUID.randomUUID(), guardianId, "TI-2001", coordinatorFile())));
+        DomainException notPublished = thrown(() -> submitAssisted(assisted(draft.id(), guardianId, "TI-2001", coordinatorFile())));
+
+        assertThat(unknown.getCode()).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
+        assertThat(notPublished.getCode()).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
+    }
+
+    @Test
+    void aPlayerOfAnotherFamilyIsAGenericConflictAndLeavesTheCoordinatorsTrace() {
+        CallInfo call = calls.add(Fakes.call(CallStatus.PUBLISHED, true));
+        submit(command(call.id(), "TI-3001")); // el jugador ya pertenece al acudiente de este test
+        UUID otherGuardian = guardians.register(UUID.randomUUID());
+        CallInfo secondCall = calls.add(Fakes.call(CallStatus.PUBLISHED, true));
+
+        DomainException e = thrown(() -> submitAssisted(assisted(secondCall.id(), otherGuardian, "TI-3001", coordinatorFile())));
+
+        assertThat(e.getCode()).isEqualTo(ErrorCode.PLAYER_STATE_CONFLICT);
+        assertThat(audit.independent).singleElement().satisfies(r -> {
+            assertThat(r.actorRole()).isEqualTo("COORDINATOR");
+            assertThat(r.reason()).isEqualTo("PLAYER_NOT_LINKED");
+        });
+    }
+
+    @Test
+    void theSameGuardianCanBeFiledAgainByTheCoordinatorOnlyOncePerCall() {
+        CallInfo call = calls.add(Fakes.call(CallStatus.PUBLISHED, true));
+        submitAssisted(assisted(call.id(), guardianId, "TI-2001", coordinatorFile()));
+
+        DomainException e = thrown(() -> submitAssisted(assisted(call.id(), guardianId, "TI-2001", coordinatorFile())));
+
+        assertThat(e.getCode()).isEqualTo(ErrorCode.PLAYER_STATE_CONFLICT);
+        assertThat(enrollments.rows).hasSize(1);
+    }
+
+    @Test
+    void aRejectedAttachmentInAnAssistedFilingLeavesIndependentTraceByTheCoordinator() {
+        CallInfo call = calls.add(Fakes.call(CallStatus.PUBLISHED, true));
+        documents.attachFailure = new DomainException(ErrorCode.DOCUMENT_UPLOAD_NOT_ALLOWED, null);
+
+        DomainException e = thrown(() -> submitAssisted(assisted(call.id(), guardianId, "TI-2001", coordinatorFile())));
+
+        assertThat(e.getCode()).isEqualTo(ErrorCode.DOCUMENT_UPLOAD_NOT_ALLOWED);
+        assertThat(audit.independent).singleElement().satisfies(r -> {
+            assertThat(r.actorRole()).isEqualTo("COORDINATOR");
+            assertThat(r.reason()).isEqualTo("DOCUMENT_UPLOAD_NOT_ALLOWED");
+        });
     }
 }

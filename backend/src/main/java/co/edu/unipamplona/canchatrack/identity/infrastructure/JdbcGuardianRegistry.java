@@ -52,4 +52,16 @@ public class JdbcGuardianRegistry implements GuardianRegistry {
         }
         return id;
     }
+
+    @Override
+    public Optional<GuardianRecord> findByDocument(IdDocumentType type, String normalizedNumber) {
+        List<GuardianRecord> found = jdbc.query(
+                "SELECT id, user_id, document_type, document_number, phone FROM guardians "
+                        + "WHERE document_type = ? AND document_number = ?",
+                (rs, row) -> new GuardianRecord(rs.getObject("id", UUID.class), rs.getObject("user_id", UUID.class),
+                        IdDocumentType.valueOf(rs.getString("document_type")), rs.getString("document_number"),
+                        rs.getString("phone")),
+                type.name(), normalizedNumber);
+        return found.isEmpty() ? Optional.empty() : Optional.of(found.get(0));
+    }
 }

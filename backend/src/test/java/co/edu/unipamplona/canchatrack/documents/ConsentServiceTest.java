@@ -16,7 +16,18 @@ import co.edu.unipamplona.canchatrack.documents.application.ConsentStore;
 class ConsentServiceTest {
 
     private final List<String> stored = new ArrayList<>();
-    private final ConsentStore store = (guardianId, playerId, kind, versionText) -> stored.add(kind + ":" + versionText);
+    private final ConsentStore store = new ConsentStore() {
+        @Override
+        public void insertAuthenticatedAcceptance(UUID guardianId, UUID playerId, ConsentKind kind, String versionText) {
+            stored.add(kind + ":" + versionText);
+        }
+
+        @Override
+        public void insertUploadedEvidence(UUID guardianId, UUID playerId, ConsentKind kind, String versionText,
+                                           UUID evidenceFileId, UUID recordedBy) {
+            stored.add("EVIDENCE:" + kind + ":" + versionText + ":" + evidenceFileId + ":" + recordedBy);
+        }
+    };
     private final ConsentService service = new ConsentService(store);
 
     @Test
@@ -35,6 +46,35 @@ class ConsentServiceTest {
         assertThatThrownBy(() -> service.recordAuthenticatedAcceptance(g, p, ConsentKind.PARTICIPATION, "x".repeat(51)))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> service.recordAuthenticatedAcceptance(g, p, null, "v1"))
+                .isInstanceOf(NullPointerException.class);
+        assertThat(stored).isEmpty();
+    }
+
+    @Test
+    void recordsAnUploadedEvidenceConsentWithItsFileAndAuthor() {
+        UUID file = UUID.randomUUID();
+        UUID author = UUID.randomUUID();
+
+        service.recordUploadedEvidence(UUID.randomUUID(), UUID.randomUUID(), ConsentKind.PARTICIPATION, "v1", file, author);
+
+        assertThat(stored).containsExactly("EVIDENCE:PARTICIPATION:v1:" + file + ":" + author);
+    }
+
+    @Test
+    void anEvidenceConsentRequiresFileAuthorKindAndAValidVersionText() {
+        UUID g = UUID.randomUUID();
+        UUID p = UUID.randomUUID();
+        UUID file = UUID.randomUUID();
+        UUID author = UUID.randomUUID();
+        assertThatThrownBy(() -> service.recordUploadedEvidence(g, p, ConsentKind.PARTICIPATION, " ", file, author))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.recordUploadedEvidence(g, p, ConsentKind.PARTICIPATION, "x".repeat(51), file, author))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.recordUploadedEvidence(g, p, ConsentKind.PARTICIPATION, "v1", null, author))
+                .isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> service.recordUploadedEvidence(g, p, ConsentKind.PARTICIPATION, "v1", file, null))
+                .isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> service.recordUploadedEvidence(g, p, null, "v1", file, author))
                 .isInstanceOf(NullPointerException.class);
         assertThat(stored).isEmpty();
     }
