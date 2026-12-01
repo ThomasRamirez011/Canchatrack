@@ -639,7 +639,6 @@ class OpenApiContractTest {
 
     @SuppressWarnings("unchecked")
     @Test
-    @SuppressWarnings("unchecked")
     void assistedEnrollmentEndpointsAreDocumentedAuthenticatedAndMatchTheDtos() throws Exception {
         Map<String, Object> spec = load();
         Map<String, Object> paths = (Map<String, Object>) spec.get("paths");

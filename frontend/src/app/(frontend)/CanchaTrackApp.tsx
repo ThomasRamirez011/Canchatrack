@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, type FormEvent, type ReactNode } from "react";
-import type { ApiUser, Callup, IneligibilityCause, MatchDetail, Venue } from "@/lib/api";
+import type { ApiUser, Callup, IneligibilityCause, MatchDetail, OpenCall, Venue } from "@/lib/api";
+import EnrollPlayerModal, { type EnrollFormInput, type EnrollResult, type GuardianLookupResult } from "./EnrollPlayerModal";
 
 export type TeamData = {
   id: string;
@@ -48,6 +49,7 @@ export type NewEventInput = {
 };
 
 type ActionOutcome = { ok: true; message: string } | { ok: false; error: string };
+export type OpenCallsLoad = { ok: true; calls: OpenCall[] } | { ok: false; error: string };
 export type CallupLoad = { ok: true; detail: MatchDetail | null } | { ok: false; error: string };
 export type ReportKind = "attendance" | "receivables" | "roster";
 
@@ -193,7 +195,7 @@ function Sidebar({ active, setActive, open, onClose, paymentCount, user, onLogou
   );
 }
 
-export default function CanchaTrackApp({ teams, players, events, venues, user, onLogout, onCreateEvent, onRecordPayment, onSetPlayerStatus, onLoadCallup, onProposeCallup, onConfirmCallup, onDownloadReport }: {
+export default function CanchaTrackApp({ teams, players, events, venues, user, onLogout, onCreateEvent, onRecordPayment, onSetPlayerStatus, onLoadCallup, onProposeCallup, onConfirmCallup, onDownloadReport, onLoadOpenCalls, onLookupGuardian, onEnrollPlayer }: {
   teams: TeamData[];
   players: PlayerData[];
   events: EventData[];
@@ -207,6 +209,9 @@ export default function CanchaTrackApp({ teams, players, events, venues, user, o
   onProposeCallup: (matchId: string, playerIds: string[]) => Promise<ActionOutcome>;
   onConfirmCallup: (matchId: string) => Promise<ActionOutcome>;
   onDownloadReport: (kind: ReportKind, team: TeamData) => Promise<ActionOutcome>;
+  onLoadOpenCalls: () => Promise<OpenCallsLoad>;
+  onLookupGuardian: (documentType: string, documentNumber: string) => Promise<GuardianLookupResult>;
+  onEnrollPlayer: (input: EnrollFormInput) => Promise<EnrollResult>;
 }) {
   const [isCreatingEvent, setIsCreatingEvent] = useState(false);
   const [isVerifyingPayment, setIsVerifyingPayment] = useState(false);
@@ -238,6 +243,8 @@ export default function CanchaTrackApp({ teams, players, events, venues, user, o
   const [statusError, setStatusError] = useState("");
   const [statusBusy, setStatusBusy] = useState(false);
   const [downloading, setDownloading] = useState("");
+  const [enroll, setEnroll] = useState<{ open: boolean; loading: boolean; calls: OpenCall[]; error: string }>({ open: false, loading: false, calls: [], error: "" });
+  const canEnroll = user.roles.includes("COORDINATOR");
   const team = teams.find((item) => item.label === selectedTeam) ?? teams[0];
   const teamPlayers = players.filter((player) => player.categoryId === team?.id);
   const teamEvents = events.filter((event) => event.categoryId === team?.id);
@@ -255,6 +262,15 @@ export default function CanchaTrackApp({ teams, players, events, venues, user, o
     Calendario: ["Calendario", "Entrenamientos, partidos y actividades del equipo en un solo lugar."],
     Reportes: ["Reportes", "Consulta el histórico deportivo y financiero del club."],
     Configuración: ["Configuración", "Administra la información del club y tus preferencias."],
+  };
+  const openEnroll = async () => {
+    setEnroll({ open: false, loading: true, calls: [], error: "" });
+    const result = await onLoadOpenCalls();
+    if (result.ok) setEnroll({ open: true, loading: false, calls: result.calls, error: result.calls.length === 0 ? "No hay convocatorias abiertas: abra una antes de inscribir jugadores." : "" });
+    else {
+      setEnroll({ open: false, loading: false, calls: [], error: "" });
+      showToast(result.error);
+    }
   };
   const showToast = (message: string) => {
     setToast(message);
@@ -538,6 +554,7 @@ export default function CanchaTrackApp({ teams, players, events, venues, user, o
                     {["Todos", "Habilitados", "No habilitados"].map((filter) => <button key={filter} type="button" className={`filter-chip ${playerFilter === filter ? "filter-active" : ""}`} onClick={() => setPlayerFilter(filter)}>{filter}</button>)}
                   </div>
                   <span className="result-count">{visiblePlayers.length} jugadores</span>
+                  {canEnroll && <Button variant="primary" disabled={enroll.loading} onClick={() => { void openEnroll(); }}>{enroll.loading ? "Cargando…" : "Inscribir jugador"}</Button>}
                 </div>
                 <div className="data-table">
                   <div className="table-head"><span>JUGADOR</span><span>ASISTENCIA</span><span>MENSUALIDAD</span><span>ESTADO</span><span>ACCIÓN</span></div>
@@ -760,6 +777,15 @@ export default function CanchaTrackApp({ teams, players, events, venues, user, o
           </div>
         );
       })()}
+      {enroll.open && (
+        <EnrollPlayerModal
+          calls={enroll.calls}
+          callsError={enroll.error}
+          onClose={() => setEnroll({ open: false, loading: false, calls: [], error: "" })}
+          onLookupGuardian={onLookupGuardian}
+          onEnroll={onEnrollPlayer}
+        />
+      )}
       {statusModal && (
         <div className="modal-layer" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !statusBusy) setStatusModal(null); }}>
           <section className="player-modal" role="dialog" aria-modal="true" aria-labelledby="status-title">

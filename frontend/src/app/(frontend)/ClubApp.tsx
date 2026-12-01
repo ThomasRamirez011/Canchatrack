@@ -4,23 +4,29 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ApiError,
   confirmCallup,
+  createAssistedGuardian,
   downloadCsv,
   fetchMatchByEvent,
+  fetchOpenCalls,
   fetchOverview,
   fetchVenues,
   loadSession,
   logout,
+  lookupGuardian,
   proposeCallup,
   recordPayment,
   reinstatePlayer,
   scheduleEvent,
+  submitAssistedEnrollment,
   suspendPlayer,
+  uploadFile,
   type ClubOverview,
   type Session,
   type Venue,
 } from "@/lib/api";
 import { formatMoney, mapOverview } from "@/lib/map-overview";
-import CanchaTrackApp, { type CallupLoad, type NewEventInput, type PlayerData, type ReportKind, type TeamData } from "./CanchaTrackApp";
+import CanchaTrackApp, { type CallupLoad, type OpenCallsLoad, type NewEventInput, type PlayerData, type ReportKind, type TeamData } from "./CanchaTrackApp";
+import type { EnrollFormInput, EnrollResult, GuardianLookupResult } from "./EnrollPlayerModal";
 import LoginScreen from "./LoginScreen";
 
 type Phase = "starting" | "login" | "loading" | "ready" | "failed";
@@ -120,6 +126,59 @@ export default function ClubApp() {
     }
   };
 
+  const handleLoadOpenCalls = async (): Promise<OpenCallsLoad> => {
+    try {
+      return { ok: true, calls: await fetchOpenCalls() };
+    } catch (failure) {
+      return fail(failure, "No fue posible consultar las convocatorias abiertas.");
+    }
+  };
+
+  const handleLookupGuardian = async (documentType: string, documentNumber: string): Promise<GuardianLookupResult> => {
+    try {
+      return { ok: true, guardian: await lookupGuardian(documentType, documentNumber) };
+    } catch (failure) {
+      return fail(failure, "No fue posible buscar al acudiente.");
+    }
+  };
+
+  const handleEnrollPlayer = async (input: EnrollFormInput): Promise<EnrollResult> => {
+    let guardianCreated = false;
+    try {
+      let guardian = input.guardian.mode === "existing" ? input.guardian.guardian : null;
+      if (input.guardian.mode === "new") {
+        const draft = input.guardian;
+        // Si un intento anterior ya creó al acudiente (y falló después), se reutiliza en lugar de duplicarlo.
+        guardian = await lookupGuardian(draft.documentType, draft.documentNumber);
+        if (!guardian) {
+          guardian = await createAssistedGuardian({
+            email: draft.email,
+            fullName: draft.fullName,
+            documentType: draft.documentType,
+            documentNumber: draft.documentNumber,
+            phone: draft.phone,
+          });
+          guardianCreated = true;
+        }
+      }
+      if (!guardian) throw new Error("No fue posible determinar al acudiente.");
+      const evidence = await uploadFile(input.signedForm);
+      const receipt = await submitAssistedEnrollment({
+        callId: input.callId,
+        guardianId: guardian.id,
+        relationship: input.relationship,
+        consentEvidenceFileId: evidence.id,
+        player: input.player,
+      });
+      await load();
+      return { ok: true, receipt, guardianCreated, guardianEmail: guardian.email };
+    } catch (failure) {
+      const fieldErrors = failure instanceof ApiError ? Object.values(failure.fieldErrors) : [];
+      const prefix = guardianCreated ? "El acudiente quedó registrado, pero la inscripción no se completó. " : "";
+      return { ok: false, error: prefix + (failure instanceof Error ? failure.message : "No fue posible inscribir al jugador."), fieldErrors };
+    }
+  };
+
   const handleLoadCallup = async (categoryId: string, eventId: string): Promise<CallupLoad> => {
     try {
       return { ok: true, detail: await fetchMatchByEvent(categoryId, eventId) };
@@ -201,6 +260,9 @@ export default function ClubApp() {
       onProposeCallup={handleProposeCallup}
       onConfirmCallup={handleConfirmCallup}
       onDownloadReport={handleDownloadReport}
+      onLoadOpenCalls={handleLoadOpenCalls}
+      onLookupGuardian={handleLookupGuardian}
+      onEnrollPlayer={handleEnrollPlayer}
     />
   );
 }

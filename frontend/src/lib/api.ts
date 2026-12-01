@@ -182,7 +182,8 @@ async function parseError(response: Response): Promise<ApiError> {
 
 async function send(path: string, init: RequestInit, token?: string): Promise<Response> {
   const headers = new Headers(init.headers);
-  if (init.body) headers.set("Content-Type", "application/json");
+  // Un FormData (subida de archivos) lleva su propio Content-Type con el límite multipart: no se fuerza JSON.
+  if (init.body && !(init.body instanceof FormData)) headers.set("Content-Type", "application/json");
   if (!headers.has("Accept")) headers.set("Accept", "application/json");
   if (token) headers.set("Authorization", `Bearer ${token}`);
   try {
@@ -336,4 +337,79 @@ export async function downloadCsv(path: string, fileName: string): Promise<void>
   link.click();
   link.remove();
   URL.revokeObjectURL(url);
+}
+
+// ---------- inscripción asistida por la coordinación ----------
+
+export type OpenCall = { id: string; name: string; startAt: string; endAt: string; instructions: string | null };
+
+export function fetchOpenCalls(): Promise<OpenCall[]> {
+  return authed<OpenCall[]>("/calls/open");
+}
+
+export type GuardianProfile = {
+  id: string;
+  userId: string;
+  fullName: string;
+  email: string;
+  documentType: string;
+  documentNumber: string;
+  phone: string | null;
+  emailVerified: boolean;
+};
+
+/** Busca un acudiente por documento exacto; `null` si no existe. */
+export async function lookupGuardian(documentType: string, documentNumber: string): Promise<GuardianProfile | null> {
+  const query = `documentType=${encodeURIComponent(documentType)}&documentNumber=${encodeURIComponent(documentNumber.trim())}`;
+  try {
+    return await authed<GuardianProfile>(`/guardians/lookup?${query}`);
+  } catch (failure) {
+    if (failure instanceof ApiError && failure.status === 404) return null;
+    throw failure;
+  }
+}
+
+export type NewGuardianInput = { email: string; fullName: string; documentType: string; documentNumber: string; phone?: string };
+
+export function createAssistedGuardian(input: NewGuardianInput): Promise<GuardianProfile> {
+  return authed<GuardianProfile>("/guardians/assisted", {
+    method: "POST",
+    body: JSON.stringify({ ...input, email: input.email.trim(), phone: input.phone?.trim() || null }),
+  });
+}
+
+export type UploadedFile = { id: string; originalName: string; contentType: string; sizeBytes: number };
+
+export function uploadFile(file: File): Promise<UploadedFile> {
+  const form = new FormData();
+  form.append("file", file);
+  return authed<UploadedFile>("/files", { method: "POST", body: form });
+}
+
+export type AssistedEnrollmentInput = {
+  callId: string;
+  guardianId: string;
+  relationship?: string;
+  consentEvidenceFileId: string;
+  player: { firstName: string; lastName: string; documentType: string; documentNumber: string; birthDate: string };
+};
+
+export type EnrollmentReceipt = {
+  enrollmentId: string;
+  filingCode: string;
+  playerId: string;
+  playerCode: string;
+  playerStatus: string;
+  callId: string;
+  submittedAt: string;
+  viaException: boolean;
+  attachedDocuments: number;
+  missingDocuments: string[];
+};
+
+export function submitAssistedEnrollment(input: AssistedEnrollmentInput): Promise<EnrollmentReceipt> {
+  return authed<EnrollmentReceipt>("/enrollments/assisted", {
+    method: "POST",
+    body: JSON.stringify({ ...input, relationship: input.relationship?.trim() || null }),
+  });
 }
