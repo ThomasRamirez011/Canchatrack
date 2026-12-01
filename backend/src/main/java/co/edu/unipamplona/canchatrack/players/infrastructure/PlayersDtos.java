@@ -50,6 +50,19 @@ public final class PlayersDtos {
             List<EnrollmentDocumentRequest> documents) {
     }
 
+    /**
+     * Inscripción asistida por la coordinación: el acudiente ya tiene ficha y su autorización firmada se sube antes con
+     * {@code POST /files} ({@code consentEvidenceFileId}). Se valida en el servicio.
+     */
+    public record SubmitAssistedEnrollmentRequest(
+            @NotNull(message = "La convocatoria es obligatoria.") UUID callId,
+            @NotNull(message = "El acudiente es obligatorio.") UUID guardianId,
+            @NotNull(message = "Los datos del jugador son obligatorios.") @Valid PlayerData player,
+            @Size(max = 40, message = "El parentesco no puede superar 40 caracteres.") String relationship,
+            @NotNull(message = "Debe adjuntar la autorización firmada por el acudiente.") UUID consentEvidenceFileId,
+            List<EnrollmentDocumentRequest> documents) {
+    }
+
     /** Documento inicial: tipo del catálogo y archivo ya subido con {@code POST /files}. Se valida en el servicio. */
     public record EnrollmentDocumentRequest(UUID documentTypeId, UUID fileId, LocalDate issuedOn, LocalDate expiresOn,
                                             String notes) {

@@ -205,11 +205,22 @@ final class Fakes {
         record Entry(UUID guardianId, UUID playerId, ConsentKind kind, String versionText) {
         }
 
+        record Evidence(UUID guardianId, UUID playerId, ConsentKind kind, String versionText, UUID fileId,
+                        UUID recordedBy) {
+        }
+
         final List<Entry> entries = new ArrayList<>();
+        final List<Evidence> evidence = new ArrayList<>();
 
         @Override
         public void recordAuthenticatedAcceptance(UUID guardianId, UUID playerId, ConsentKind kind, String versionText) {
             entries.add(new Entry(guardianId, playerId, kind, versionText));
+        }
+
+        @Override
+        public void recordUploadedEvidence(UUID guardianId, UUID playerId, ConsentKind kind, String versionText,
+                                           UUID evidenceFileId, UUID recordedBy) {
+            evidence.add(new Evidence(guardianId, playerId, kind, versionText, evidenceFileId, recordedBy));
         }
     }
 

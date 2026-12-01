@@ -8,4 +8,7 @@ import co.edu.unipamplona.canchatrack.documents.api.ConsentKind;
 public interface ConsentStore {
 
     void insertAuthenticatedAcceptance(UUID guardianId, UUID playerId, ConsentKind kind, String versionText);
+
+    void insertUploadedEvidence(UUID guardianId, UUID playerId, ConsentKind kind, String versionText,
+                                UUID evidenceFileId, UUID recordedBy);
 }

@@ -24,4 +24,13 @@ public class JdbcConsentStore implements ConsentStore {
                 VALUES (?, ?, ?, ?, 'AUTHENTICATED_ACCEPTANCE')
                 """, guardianId, playerId, kind.name(), versionText);
     }
+
+    @Override
+    public void insertUploadedEvidence(UUID guardianId, UUID playerId, ConsentKind kind, String versionText,
+                                       UUID evidenceFileId, UUID recordedBy) {
+        jdbc.update("""
+                INSERT INTO consents (guardian_id, player_id, kind, version_text, method, evidence_file_id, created_by)
+                VALUES (?, ?, ?, ?, 'UPLOADED_EVIDENCE', ?, ?)
+                """, guardianId, playerId, kind.name(), versionText, evidenceFileId, recordedBy);
+    }
 }

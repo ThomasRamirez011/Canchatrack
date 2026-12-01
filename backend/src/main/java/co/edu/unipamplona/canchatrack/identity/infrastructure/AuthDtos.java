@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+import co.edu.unipamplona.canchatrack.identity.application.GuardianProfile;
 import co.edu.unipamplona.canchatrack.identity.application.TokenPair;
 import co.edu.unipamplona.canchatrack.identity.application.UserView;
 import jakarta.validation.constraints.NotBlank;
@@ -58,6 +59,24 @@ public final class AuthDtos {
         @Override
         public String toString() {
             return "RegisterGuardianRequest[email=" + email + ", password=***]";
+        }
+    }
+
+    /** Alta de un acudiente por la coordinación: sin contraseña, el acudiente la fija con el enlace que recibe. */
+    public record AssistedGuardianRequest(
+            @NotBlank(message = "El correo es obligatorio.") @Size(max = 254, message = "El correo es demasiado largo.") String email,
+            @NotBlank(message = "El nombre es obligatorio.") @Size(max = 200, message = "El nombre es demasiado largo.") String fullName,
+            @NotBlank(message = "El tipo de documento es obligatorio.") @Size(max = 10, message = "Tipo de documento no válido.") String documentType,
+            @NotBlank(message = "El número de documento es obligatorio.") @Size(max = 30, message = "El número de documento es demasiado largo.") String documentNumber,
+            @Size(max = 30, message = "El teléfono es demasiado largo.") String phone) {
+    }
+
+    public record GuardianProfileResponse(UUID id, UUID userId, String fullName, String email, String documentType,
+                                          String documentNumber, String phone, boolean emailVerified) {
+
+        public static GuardianProfileResponse from(GuardianProfile profile) {
+            return new GuardianProfileResponse(profile.id(), profile.userId(), profile.fullName(), profile.email(),
+                    profile.documentType(), profile.documentNumber(), profile.phone(), profile.emailVerified());
         }
     }
 

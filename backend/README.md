@@ -448,6 +448,26 @@ con `POST /files` (así se reutilizan las validaciones de formato, tamaño e int
 6. Tipos de documento provisionales (CC, CE, PA, TI, RC); el club puede ajustarlos.
 7. Versión del texto de consentimiento: `canchatrack.enrollment.consent-version` (por defecto `v1`).
 
+### Inscripción asistida por la coordinación
+
+Además del camino del acudiente, el **coordinador** puede inscribir a un jugador a nombre de un acudiente (decisión del autor,
+2026-11-30; el DAD 4.1 y el caso CU-02 lo daban solo al acudiente: ver la adenda en el proyecto). No se retira nada del camino
+del acudiente; cuál de los dos se deja para producción se decide tras probar el acceso como acudiente.
+
+- `GET /guardians/lookup?documentType=&documentNumber=` (coordinador): busca al acudiente por documento exacto (CC, CE o PA).
+- `POST /guardians/assisted` (coordinador): da de alta al acudiente que aún no tiene cuenta. La cuenta nace con el rol `GUARDIAN`,
+  el correo sin confirmar y una contraseña aleatoria que nadie conoce; en la misma transacción se envía al acudiente el enlace de
+  restablecimiento, y al usarlo fija su contraseña y el correo queda confirmado. Auditado como `GUARDIAN_PROVISIONED`.
+- `POST /enrollments/assisted` (coordinador): radica la inscripción con `guardianId` y `consentEvidenceFileId` (la autorización
+  firmada, subida antes con `POST /files` por la propia coordinación). Se registran los dos consentimientos con método
+  `UPLOADED_EVIDENCE`, ese archivo como prueba y la coordinación como autora (RN-02). Mismas reglas de convocatoria, jugador y
+  documentos que la radicación del acudiente; auditado como `ENROLLMENT_SUBMITTED_ASSISTED` (los rechazos como
+  `ENROLLMENT_REJECTED` con rol `COORDINATOR`).
+
+Límites: un acudiente recién creado solo puede inscribirse en una convocatoria **abierta** (la habilitación excepcional se concede
+a un acudiente que ya existe); la búsqueda por documento no deja rastro de auditoría; y no se avisa por correo al radicar
+(igual que en el camino del acudiente).
+
 ## Convocatorias y temporadas (players)
 
 **Flujo.** El coordinador crea la temporada y la activa, crea la convocatoria (queda en borrador, invisible para los
