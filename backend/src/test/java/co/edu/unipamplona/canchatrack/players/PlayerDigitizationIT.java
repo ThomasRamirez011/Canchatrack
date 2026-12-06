@@ -42,7 +42,7 @@ class PlayerDigitizationIT {
     private static final String PASSWORD = "Clave-Segura-123";
     private static final String API = "/api/v1";
     /** Años de nacimiento propios de esta clase para no cruzar rangos con otras categorías activas. */
-    private static final AtomicInteger NEXT_YEAR = new AtomicInteger(3300);
+    private static final AtomicInteger NEXT_YEAR = new AtomicInteger(9100);
 
     @Autowired
     private MockMvc mvc;
