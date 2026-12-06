@@ -473,3 +473,49 @@ export async function confirmPasswordReset(token: string, newPassword: string): 
   const response = await send("/auth/password-reset/confirm", { method: "POST", body: JSON.stringify({ token, newPassword }) });
   if (!response.ok) throw await parseError(response);
 }
+
+// ---------- temporadas, tarifas y cobro mensual (coordinación) ----------
+
+export type Season = { id: string; name: string; startAt: string; endAt: string; status: "PLANNED" | "ACTIVE" | "CLOSED"; createdAt: string };
+
+export function fetchSeasons(): Promise<Season[]> {
+  return authed<Season[]>("/seasons");
+}
+
+export function createSeason(input: { name: string; startAt: string; endAt: string }): Promise<Season> {
+  return authed<Season>("/seasons", { method: "POST", body: JSON.stringify(input) });
+}
+
+export function activateSeason(seasonId: string): Promise<Season> {
+  return authed<Season>(`/seasons/${seasonId}/activate`, { method: "POST" });
+}
+
+export type FeeConcept = "ENROLLMENT" | "MONTHLY" | "OTHER";
+
+export type Fee = {
+  id: string;
+  seasonId: string;
+  concept: FeeConcept;
+  name: string;
+  amount: number;
+  currency: string;
+  validFrom: string;
+  validTo: string | null;
+  active: boolean;
+};
+
+export function fetchFees(seasonId: string): Promise<Fee[]> {
+  return authed<Fee[]>(`/fees?seasonId=${encodeURIComponent(seasonId)}`);
+}
+
+export type NewFeeInput = { seasonId: string; concept: FeeConcept; name: string; amount: number; validFrom: string; validTo?: string };
+
+export function createFee(input: NewFeeInput): Promise<Fee> {
+  return authed<Fee>("/fees", { method: "POST", body: JSON.stringify({ ...input, name: input.name.trim(), validTo: input.validTo || null }) });
+}
+
+export type MonthlyBillingResult = { players: number; created: number };
+
+export function generateMonthlyBilling(input: { feeId: string; period: string; dueDate: string }): Promise<MonthlyBillingResult> {
+  return authed<MonthlyBillingResult>("/billing/monthly", { method: "POST", body: JSON.stringify(input) });
+}
