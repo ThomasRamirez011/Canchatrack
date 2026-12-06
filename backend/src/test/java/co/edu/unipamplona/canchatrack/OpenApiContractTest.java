@@ -638,6 +638,62 @@ class OpenApiContractTest {
     }
 
     @SuppressWarnings("unchecked")
+    @Test
+    void guardianProvisioningEndpointsAreDocumentedAuthenticatedAndMatchTheDtos() throws Exception {
+        Map<String, Object> spec = load();
+        Map<String, Object> paths = (Map<String, Object>) spec.get("paths");
+        Map<String, Object> schemas = (Map<String, Object>) ((Map<String, Object>) spec.get("components")).get("schemas");
+
+        assertThat(paths.keySet()).contains("/guardians/lookup", "/guardians/assisted");
+        assertThat(paths).doesNotContainKey("/enrollments/assisted");
+        Map<String, Object> lookup = (Map<String, Object>) ((Map<String, Object>) paths.get("/guardians/lookup")).get("get");
+        Map<String, Object> createGuardian = (Map<String, Object>) ((Map<String, Object>) paths.get("/guardians/assisted")).get("post");
+        for (Map<String, Object> operation : List.of(lookup, createGuardian)) {
+            // Solo el coordinador: heredan el esquema global (bearerAuth) y documentan 401 y 403.
+            assertThat(operation).doesNotContainKey("security");
+            assertThat(((Map<String, Object>) operation.get("responses")).keySet()).contains("401", "403");
+        }
+        assertThat(((Map<String, Object>) lookup.get("responses")).keySet()).contains("404");
+
+        Map<String, String> dtos = Map.of(
+                "AssistedGuardianRequest", "co.edu.unipamplona.canchatrack.identity.infrastructure.AuthDtos$AssistedGuardianRequest",
+                "GuardianProfileResponse", "co.edu.unipamplona.canchatrack.identity.infrastructure.AuthDtos$GuardianProfileResponse");
+        for (Map.Entry<String, String> dto : dtos.entrySet()) {
+            Map<String, Object> documented = (Map<String, Object>) schemas.get(dto.getKey());
+            assertThat(documented).as("esquema %s", dto.getKey()).isNotNull();
+            List<String> actual = Arrays.stream(Class.forName(dto.getValue()).getRecordComponents())
+                    .map(java.lang.reflect.RecordComponent::getName).toList();
+            assertThat(((Map<String, Object>) documented.get("properties")).keySet())
+                    .as("campos de %s", dto.getKey()).containsExactlyInAnyOrderElementsOf(actual);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    void digitizationEndpointIsDocumentedAuthenticatedAndMatchesTheDtos() throws Exception {
+        Map<String, Object> spec = load();
+        Map<String, Object> paths = (Map<String, Object>) spec.get("paths");
+        Map<String, Object> schemas = (Map<String, Object>) ((Map<String, Object>) spec.get("components")).get("schemas");
+
+        Map<String, Object> digitize = (Map<String, Object>) ((Map<String, Object>) paths.get("/players/digitized")).get("post");
+        assertThat(digitize).isNotNull().doesNotContainKey("security");
+        assertThat(((Map<String, Object>) digitize.get("responses")).keySet()).contains("201", "401", "403", "409", "422");
+
+        Map<String, String> dtos = Map.of(
+                "DigitizePlayerRequest", "co.edu.unipamplona.canchatrack.players.infrastructure.PlayersDtos$DigitizePlayerRequest",
+                "DigitizedPlayerResponse", "co.edu.unipamplona.canchatrack.players.infrastructure.PlayersDtos$DigitizedPlayerResponse");
+        for (Map.Entry<String, String> dto : dtos.entrySet()) {
+            Map<String, Object> documented = (Map<String, Object>) schemas.get(dto.getKey());
+            assertThat(documented).as("esquema %s", dto.getKey()).isNotNull();
+            List<String> actual = Arrays.stream(Class.forName(dto.getValue()).getRecordComponents())
+                    .map(java.lang.reflect.RecordComponent::getName).toList();
+            assertThat(((Map<String, Object>) documented.get("properties")).keySet())
+                    .as("campos de %s", dto.getKey()).containsExactlyInAnyOrderElementsOf(actual);
+        }
+        Map<String, Object> request = (Map<String, Object>) schemas.get("DigitizePlayerRequest");
+        assertThat((List<String>) request.get("required")).containsExactlyInAnyOrder("guardianId", "categoryId", "player");
+    }
+
     private Map<String, Object> load() throws Exception {
         try (InputStream in = getClass().getResourceAsStream(SPEC)) {
             assertThat(in).as("%s en el classpath", SPEC).isNotNull();

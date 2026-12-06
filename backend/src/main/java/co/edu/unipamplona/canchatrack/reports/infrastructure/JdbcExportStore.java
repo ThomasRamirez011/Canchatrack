@@ -63,7 +63,7 @@ public class JdbcExportStore implements ExportStore {
                 FROM category_assignments ca
                          JOIN players p ON p.id = ca.player_id
                          JOIN categories c ON c.id = ca.category_id
-                         JOIN users coach ON coach.id = ca.head_coach_id
+                         LEFT JOIN users coach ON coach.id = ca.head_coach_id
                          LEFT JOIN player_guardians pg ON pg.player_id = p.id AND pg.is_primary AND pg.valid_to IS NULL
                          LEFT JOIN guardians g ON g.id = pg.guardian_id
                          LEFT JOIN users gu ON gu.id = g.user_id

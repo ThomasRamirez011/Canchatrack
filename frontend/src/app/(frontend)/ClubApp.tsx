@@ -4,12 +4,15 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ApiError,
   confirmCallup,
+  createAssistedGuardian,
+  digitizePlayer,
   downloadCsv,
   fetchMatchByEvent,
   fetchOverview,
   fetchVenues,
   loadSession,
   logout,
+  lookupGuardian,
   proposeCallup,
   recordPayment,
   reinstatePlayer,
@@ -21,6 +24,7 @@ import {
 } from "@/lib/api";
 import { formatMoney, mapOverview } from "@/lib/map-overview";
 import CanchaTrackApp, { type CallupLoad, type NewEventInput, type PlayerData, type ReportKind, type TeamData } from "./CanchaTrackApp";
+import type { DigitizeFormInput, DigitizeResult, GuardianLookupResult } from "./EnrollPlayerModal";
 import LoginScreen from "./LoginScreen";
 
 type Phase = "starting" | "login" | "loading" | "ready" | "failed";
@@ -120,6 +124,49 @@ export default function ClubApp() {
     }
   };
 
+  const handleLookupGuardian = async (documentType: string, documentNumber: string): Promise<GuardianLookupResult> => {
+    try {
+      return { ok: true, guardian: await lookupGuardian(documentType, documentNumber) };
+    } catch (failure) {
+      return fail(failure, "No fue posible buscar al acudiente.");
+    }
+  };
+
+  const handleDigitizePlayer = async (input: DigitizeFormInput): Promise<DigitizeResult> => {
+    let guardianCreated = false;
+    try {
+      let guardian = input.guardian.mode === "existing" ? input.guardian.guardian : null;
+      if (input.guardian.mode === "new") {
+        const draft = input.guardian;
+        // Si un intento anterior ya creó al acudiente (y falló después), se reutiliza en lugar de duplicarlo.
+        guardian = await lookupGuardian(draft.documentType, draft.documentNumber);
+        if (!guardian) {
+          guardian = await createAssistedGuardian({
+            email: draft.email,
+            fullName: draft.fullName,
+            documentType: draft.documentType,
+            documentNumber: draft.documentNumber,
+            phone: draft.phone,
+          });
+          guardianCreated = true;
+        }
+      }
+      if (!guardian) throw new Error("No fue posible determinar al acudiente.");
+      const player = await digitizePlayer({
+        guardianId: guardian.id,
+        categoryId: input.categoryId,
+        relationship: input.relationship,
+        player: input.player,
+      });
+      await load();
+      return { ok: true, player, guardianCreated, guardianEmail: guardian.email };
+    } catch (failure) {
+      const fieldErrors = failure instanceof ApiError ? Object.values(failure.fieldErrors) : [];
+      const prefix = guardianCreated ? "El acudiente quedó registrado, pero el jugador no se registró. " : "";
+      return { ok: false, error: prefix + (failure instanceof Error ? failure.message : "No fue posible registrar al jugador."), fieldErrors };
+    }
+  };
+
   const handleLoadCallup = async (categoryId: string, eventId: string): Promise<CallupLoad> => {
     try {
       return { ok: true, detail: await fetchMatchByEvent(categoryId, eventId) };
@@ -201,6 +248,8 @@ export default function ClubApp() {
       onProposeCallup={handleProposeCallup}
       onConfirmCallup={handleConfirmCallup}
       onDownloadReport={handleDownloadReport}
+      onLookupGuardian={handleLookupGuardian}
+      onDigitizePlayer={handleDigitizePlayer}
     />
   );
 }

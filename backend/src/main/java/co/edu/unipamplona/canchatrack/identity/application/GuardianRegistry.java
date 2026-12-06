@@ -16,4 +16,11 @@ public interface GuardianRegistry {
 
     /** @throws DuplicateGuardianDocumentException si el documento ya pertenece a otro acudiente */
     UUID create(UUID userId, IdDocumentType type, String normalizedNumber, String phone);
+
+    /** Ficha del acudiente con ese documento (coincidencia exacta), si existe. */
+    Optional<GuardianRecord> findByDocument(IdDocumentType type, String normalizedNumber);
+
+    /** Ficha de acudiente tal como se guarda; el nombre y el correo viven en la cuenta ({@code userId}). */
+    record GuardianRecord(UUID id, UUID userId, IdDocumentType documentType, String documentNumber, String phone) {
+    }
 }

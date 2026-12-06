@@ -435,6 +435,52 @@ paths:
               schema: { $ref: '#/components/schemas/UserResponse' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+  /guardians/lookup:
+    get:
+      tags: [guardians]
+      operationId: lookupGuardian
+      summary: Busca un acudiente por su documento (solo coordinador).
+      description: |
+        Coincidencia exacta por tipo (CC, CE o PA) y número de documento, para la inscripción asistida. Devuelve la ficha
+        con el nombre y el correo de la cuenta; nunca credenciales. Sin coincidencia responde 404 `RESOURCE_NOT_FOUND`.
+      parameters:
+        - { name: documentType, in: query, required: true, schema: { type: string, enum: [CC, CE, PA] } }
+        - { name: documentNumber, in: query, required: true, schema: { type: string, minLength: 4, maxLength: 30 } }
+      responses:
+        '200':
+          description: Acudiente encontrado.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GuardianProfileResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+  /guardians/assisted:
+    post:
+      tags: [guardians]
+      operationId: createAssistedGuardian
+      summary: Da de alta a un acudiente que aún no tiene cuenta (solo coordinador).
+      description: |
+        Para la inscripción asistida. Crea la cuenta (rol GUARDIAN) y la ficha, con el correo sin confirmar y una
+        contraseña aleatoria que nadie conoce: la coordinación no la elige ni la ve. En la misma transacción se envía al
+        acudiente el enlace de restablecimiento de contraseña; al usarlo fija la suya y el correo queda confirmado. Si el
+        enlace venció, el acudiente usa «Olvidé mi contraseña». El correo y el documento no pueden estar ya registrados
+        (422 con el campo). El alta queda auditada (`GUARDIAN_PROVISIONED`) con la cuenta de la coordinación como autor.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AssistedGuardianRequest' }
+      responses:
+        '201':
+          description: Acudiente creado.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GuardianProfileResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
   /calls/open:
     get:
       tags: [calls]
@@ -909,6 +955,39 @@ paths:
           description: |
             Convocatoria cerrada o cancelada (ENROLLMENT_CLOSED), conflicto con el jugador (PLAYER_STATE_CONFLICT) o un
             documento que el expediente reutilizado no puede recibir ahora (DOCUMENT_UPLOAD_NOT_ALLOWED).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+  /players/digitized:
+    post:
+      tags: [players]
+      operationId: digitizePlayer
+      summary: Digitaliza a un jugador ya inscrito de forma presencial (solo coordinador).
+      description: |
+        Registra directamente a un jugador cuya inscripción ya se hizo en papel: queda en la categoría indicada, vinculado
+        al acudiente (`GET /guardians/lookup` o `POST /guardians/assisted`) y en estado `ACTIVE`. No hay convocatoria, acta
+        del comité, matrícula ni documentos; el entrenador titular queda sin asignar (`headCoachId` nulo) hasta que existan
+        cuentas de entrenador, y el jugador no tiene panel de evaluadores. El cobro mensual lo alcanza por estar activo.
+
+        La categoría debe existir, estar activa y tener cupo (409 CATEGORY_FULL). Un documento ya registrado se informa como
+        conflicto (409 RESOURCE_STATE_CONFLICT) y no se reutiliza el expediente. Se audita como `PLAYER_DIGITIZED` y la
+        transición queda en `state_history`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DigitizePlayerRequest' }
+      responses:
+        '201':
+          description: Jugador digitalizado y activo.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DigitizedPlayerResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: Documento ya registrado (RESOURCE_STATE_CONFLICT) o categoría sin cupo (CATEGORY_FULL).
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
@@ -3000,7 +3079,7 @@ components:
         playerStatus: { $ref: '#/components/schemas/PlayerStatus' }
         categoryId: { type: string, format: uuid }
         categoryName: { type: string }
-        headCoachId: { type: string, format: uuid }
+        headCoachId: { type: [string, 'null'], format: uuid, description: Entrenador titular; nulo en jugadores digitalizados hasta que se asigne uno. }
         evaluatorIds:
           type: array
           items: { type: string, format: uuid }
@@ -3418,6 +3497,44 @@ components:
         documentType: { type: string, enum: [CC, CE, PA, TI, RC] }
         documentNumber: { type: string, minLength: 4, maxLength: 30 }
         birthDate: { type: string, format: date, description: No puede ser futura. }
+    DigitizePlayerRequest:
+      type: object
+      required: [guardianId, categoryId, player]
+      properties:
+        guardianId: { type: string, format: uuid, description: Ficha del acudiente (id de `GET /guardians/lookup` o `POST /guardians/assisted`). }
+        categoryId: { type: string, format: uuid, description: Categoría activa con cupo en la que queda el jugador. }
+        player: { $ref: '#/components/schemas/EnrollmentPlayer' }
+        relationship: { type: string, maxLength: 40, examples: [Madre] }
+    DigitizedPlayerResponse:
+      type: object
+      required: [playerId, playerCode, playerStatus, categoryId, categoryName]
+      properties:
+        playerId: { type: string, format: uuid }
+        playerCode: { type: string }
+        playerStatus: { $ref: '#/components/schemas/PlayerStatus' }
+        categoryId: { type: string, format: uuid }
+        categoryName: { type: string }
+    AssistedGuardianRequest:
+      type: object
+      required: [email, fullName, documentType, documentNumber]
+      properties:
+        email: { type: string, maxLength: 254 }
+        fullName: { type: string, maxLength: 200 }
+        documentType: { type: string, enum: [CC, CE, PA] }
+        documentNumber: { type: string, minLength: 4, maxLength: 30 }
+        phone: { type: string, maxLength: 30 }
+    GuardianProfileResponse:
+      type: object
+      required: [id, userId, fullName, email, documentType, documentNumber, emailVerified]
+      properties:
+        id: { type: string, format: uuid, description: Id de la ficha de acudiente (el que se envía como `guardianId`). }
+        userId: { type: string, format: uuid }
+        fullName: { type: string }
+        email: { type: string }
+        documentType: { type: string, enum: [CC, CE, PA] }
+        documentNumber: { type: string }
+        phone: { type: [string, 'null'] }
+        emailVerified: { type: boolean, description: Si el titular ya confirmó su correo (al fijar su contraseña con el enlace). }
     SubmitEnrollmentRequest:
       type: object
       required: [callId, player, acceptDataProcessing, acceptParticipation]

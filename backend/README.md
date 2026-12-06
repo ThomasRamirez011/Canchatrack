@@ -448,6 +448,33 @@ con `POST /files` (así se reutilizan las validaciones de formato, tamaño e int
 6. Tipos de documento provisionales (CC, CE, PA, TI, RC); el club puede ajustarlos.
 7. Versión del texto de consentimiento: `canchatrack.enrollment.consent-version` (por defecto `v1`).
 
+### Alta de acudientes por la coordinación
+
+El **coordinador** puede dar de alta al acudiente que aún no tiene cuenta, para vincularlo a un jugador digitalizado (decisión del
+autor, 2026-11-30/12-05; ver la adenda en el proyecto). El camino del acudiente (autorregistro e inscripción por convocatoria) no
+cambia.
+
+- `GET /guardians/lookup?documentType=&documentNumber=` (coordinador): busca al acudiente por documento exacto (CC, CE o PA).
+- `POST /guardians/assisted` (coordinador): da de alta al acudiente que aún no tiene cuenta. La cuenta nace con el rol `GUARDIAN`,
+  el correo sin confirmar y una contraseña aleatoria que nadie conoce; en la misma transacción se envía al acudiente el enlace de
+  restablecimiento, y al usarlo fija su contraseña y el correo queda confirmado. Auditado como `GUARDIAN_PROVISIONED`.
+
+La búsqueda por documento no deja rastro de auditoría.
+
+### Digitalización de jugadores ya inscritos
+
+Los jugadores que ya se inscribieron de forma **presencial** (decisión del autor, 2026-12-05) se pasan a la base de datos sin
+repetir el trámite: no hay convocatoria, acta del comité, matrícula, documentos ni autorización que subir.
+
+- `POST /players/digitized` (coordinador): crea al jugador, lo vincula a su acudiente (principal; ficha de `GET /guardians/lookup`
+  o `POST /guardians/assisted`) y lo deja **`ACTIVE`** en la categoría indicada (`categoryId`: activa y con cupo; 409
+  `CATEGORY_FULL`). Un documento ya registrado responde 409 y no se reutiliza el expediente. Auditado como `PLAYER_DIGITIZED`; la
+  transición queda en `state_history` (`DIGITIZE`).
+- Migración **V22**: nuevo tipo de asignación `DIGITIZED` (sin acta ni ronda) y `head_coach_id` pasa a ser **opcional**. El
+  entrenador titular queda sin asignar hasta que existan cuentas de entrenador; mientras tanto el jugador no tiene panel de
+  evaluadores, así que no puede entrar en evaluación hasta que se le asigne uno.
+- El jugador entra al cobro mensual por estar activo. La exportación de plantilla lo incluye aunque no tenga entrenador.
+
 ## Convocatorias y temporadas (players)
 
 **Flujo.** El coordinador crea la temporada y la activa, crea la convocatoria (queda en borrador, invisible para los

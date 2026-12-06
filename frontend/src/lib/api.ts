@@ -337,3 +337,59 @@ export async function downloadCsv(path: string, fileName: string): Promise<void>
   link.remove();
   URL.revokeObjectURL(url);
 }
+
+// ---------- digitalización de jugadores por la coordinación ----------
+
+export type GuardianProfile = {
+  id: string;
+  userId: string;
+  fullName: string;
+  email: string;
+  documentType: string;
+  documentNumber: string;
+  phone: string | null;
+  emailVerified: boolean;
+};
+
+/** Busca un acudiente por documento exacto; `null` si no existe. */
+export async function lookupGuardian(documentType: string, documentNumber: string): Promise<GuardianProfile | null> {
+  const query = `documentType=${encodeURIComponent(documentType)}&documentNumber=${encodeURIComponent(documentNumber.trim())}`;
+  try {
+    return await authed<GuardianProfile>(`/guardians/lookup?${query}`);
+  } catch (failure) {
+    if (failure instanceof ApiError && failure.status === 404) return null;
+    throw failure;
+  }
+}
+
+export type NewGuardianInput = { email: string; fullName: string; documentType: string; documentNumber: string; phone?: string };
+
+export function createAssistedGuardian(input: NewGuardianInput): Promise<GuardianProfile> {
+  return authed<GuardianProfile>("/guardians/assisted", {
+    method: "POST",
+    body: JSON.stringify({ ...input, email: input.email.trim(), phone: input.phone?.trim() || null }),
+  });
+}
+
+export type DigitizePlayerInput = {
+  guardianId: string;
+  categoryId: string;
+  relationship?: string;
+  player: { firstName: string; lastName: string; documentType: string; documentNumber: string; birthDate: string };
+};
+
+export type DigitizedPlayer = {
+  playerId: string;
+  playerCode: string;
+  playerStatus: string;
+  categoryId: string;
+  categoryName: string;
+};
+
+/** Registra a un jugador ya inscrito de forma presencial: queda activo en su categoría (sin convocatoria ni comité). */
+export function digitizePlayer(input: DigitizePlayerInput): Promise<DigitizedPlayer> {
+  return authed<DigitizedPlayer>("/players/digitized", {
+    method: "POST",
+    body: JSON.stringify({ ...input, relationship: input.relationship?.trim() || null }),
+  });
+}

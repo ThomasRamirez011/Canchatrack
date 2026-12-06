@@ -18,6 +18,9 @@ RUN mvn -B -q -ntp -DskipTests package \
 
 # ---- Etapa 2: ejecución ---------------------------------------------------------------------------
 FROM eclipse-temurin:21-jre-alpine
+# Parches de los paquetes del sistema (busybox, openssl…) publicados después de construir la imagen base; el escaneo de
+# Trivy falla con CVE HIGH que ya tienen corrección.
+RUN apk upgrade --no-cache
 RUN addgroup -S canchatrack && adduser -S -G canchatrack canchatrack \
     && mkdir -p /data/files && chown -R canchatrack:canchatrack /data
 WORKDIR /app

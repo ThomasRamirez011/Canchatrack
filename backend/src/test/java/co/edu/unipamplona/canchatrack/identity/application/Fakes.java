@@ -172,6 +172,16 @@ final class Fakes {
             phoneByUser.put(userId, phone);
             return id;
         }
+
+        @Override
+        public Optional<GuardianRecord> findByDocument(IdDocumentType type, String normalizedNumber) {
+            UUID userId = userByDocument.get(type + ":" + normalizedNumber);
+            if (userId == null) {
+                return Optional.empty();
+            }
+            return Optional.of(new GuardianRecord(guardianIdByUser.get(userId), userId, type, normalizedNumber,
+                    phoneByUser.get(userId)));
+        }
     }
 
     static final class InMemoryRefreshTokens implements RefreshTokenStore {

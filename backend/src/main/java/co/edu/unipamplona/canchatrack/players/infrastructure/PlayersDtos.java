@@ -11,6 +11,7 @@ import co.edu.unipamplona.canchatrack.players.application.CategoryInfo;
 import co.edu.unipamplona.canchatrack.players.application.AssignmentView;
 import co.edu.unipamplona.canchatrack.players.application.CategorySuggestion;
 import co.edu.unipamplona.canchatrack.players.application.DecisionResult;
+import co.edu.unipamplona.canchatrack.players.application.DigitizedPlayer;
 import co.edu.unipamplona.canchatrack.players.application.EnrollmentReceipt;
 import co.edu.unipamplona.canchatrack.players.application.EnrollmentSummary;
 import co.edu.unipamplona.canchatrack.players.application.MonthlyBillingResult;
@@ -48,6 +49,26 @@ public final class PlayersDtos {
             @NotNull(message = "Debe indicar si acepta el tratamiento de datos.") Boolean acceptDataProcessing,
             @NotNull(message = "Debe indicar si otorga la autorización de participación.") Boolean acceptParticipation,
             List<EnrollmentDocumentRequest> documents) {
+    }
+
+    /**
+     * Digitalización de un jugador que ya se inscribió de forma presencial: queda activo en la categoría indicada y
+     * vinculado a su acudiente (que ya debe tener ficha).
+     */
+    public record DigitizePlayerRequest(
+            @NotNull(message = "El acudiente es obligatorio.") UUID guardianId,
+            @NotNull(message = "La categoría es obligatoria.") UUID categoryId,
+            @NotNull(message = "Los datos del jugador son obligatorios.") @Valid PlayerData player,
+            @Size(max = 40, message = "El parentesco no puede superar 40 caracteres.") String relationship) {
+    }
+
+    public record DigitizedPlayerResponse(UUID playerId, String playerCode, String playerStatus, UUID categoryId,
+                                          String categoryName) {
+
+        static DigitizedPlayerResponse from(DigitizedPlayer result) {
+            return new DigitizedPlayerResponse(result.playerId(), result.playerCode(), result.status().name(),
+                    result.categoryId(), result.categoryName());
+        }
     }
 
     /** Documento inicial: tipo del catálogo y archivo ya subido con {@code POST /files}. Se valida en el servicio. */
