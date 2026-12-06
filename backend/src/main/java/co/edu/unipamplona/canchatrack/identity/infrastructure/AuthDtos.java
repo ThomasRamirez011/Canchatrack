@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.UUID;
 
 import co.edu.unipamplona.canchatrack.identity.application.GuardianProfile;
+import co.edu.unipamplona.canchatrack.identity.application.StaffAccountView;
 import co.edu.unipamplona.canchatrack.identity.application.TokenPair;
 import co.edu.unipamplona.canchatrack.identity.application.UserView;
 import jakarta.validation.constraints.NotBlank;
@@ -46,6 +47,20 @@ public final class AuthDtos {
         public String toString() {
             return "CreateUserRequest[email=" + email + ", fullName=" + fullName + ", password=***, roles=" + roles + "]";
         }
+    }
+
+    /** Cuenta del personal en el listado de la coordinación. */
+    public record StaffAccountResponse(UUID id, String email, String fullName, List<String> roles, String status,
+                                       boolean emailVerified, Instant lastLoginAt) {
+
+        static StaffAccountResponse from(StaffAccountView view) {
+            return new StaffAccountResponse(view.id(), view.email(), view.fullName(), view.roles(), view.status(),
+                    view.emailVerified(), view.lastLoginAt());
+        }
+    }
+
+    public record ChangeUserStatusRequest(
+            @NotBlank(message = "El estado es obligatorio.") @Size(max = 20, message = "Estado no válido.") String status) {
     }
 
     public record RegisterGuardianRequest(

@@ -393,3 +393,62 @@ export function digitizePlayer(input: DigitizePlayerInput): Promise<DigitizedPla
     body: JSON.stringify({ ...input, relationship: input.relationship?.trim() || null }),
   });
 }
+
+// ---------- jugadores: corregir y retirar ----------
+
+export type PlayerProfile = {
+  id: string;
+  code: string;
+  firstName: string;
+  lastName: string;
+  documentType: string;
+  documentNumber: string;
+  birthDate: string;
+  status: string;
+};
+
+export function fetchPlayerProfile(playerId: string): Promise<PlayerProfile> {
+  return authed<PlayerProfile>(`/players/${playerId}`);
+}
+
+export type UpdatePlayerInput = Omit<PlayerProfile, "id" | "code" | "status">;
+
+export function updatePlayer(playerId: string, input: UpdatePlayerInput): Promise<PlayerProfile> {
+  return authed<PlayerProfile>(`/players/${playerId}`, { method: "PATCH", body: JSON.stringify(input) });
+}
+
+export function withdrawPlayer(playerId: string, reason: string): Promise<PlayerStatusChange> {
+  return authed(`/players/${playerId}/withdrawal`, { method: "POST", body: JSON.stringify({ reason }) });
+}
+
+// ---------- cuentas del personal y entrenador por categoría ----------
+
+export type StaffRole = "COORDINATOR" | "COACH" | "EVALUATOR" | "COMMITTEE";
+
+export type StaffAccount = {
+  id: string;
+  email: string;
+  fullName: string;
+  roles: StaffRole[];
+  status: "ACTIVE" | "LOCKED" | "DISABLED";
+  emailVerified: boolean;
+  lastLoginAt: string | null;
+};
+
+export function fetchStaffAccounts(): Promise<StaffAccount[]> {
+  return authed<StaffAccount[]>("/users");
+}
+
+export type NewStaffInput = { email: string; fullName: string; password: string; roles: StaffRole[] };
+
+export function createStaffAccount(input: NewStaffInput): Promise<{ id: string }> {
+  return authed("/users", { method: "POST", body: JSON.stringify({ ...input, email: input.email.trim(), fullName: input.fullName.trim() }) });
+}
+
+export function setStaffStatus(userId: string, status: "ACTIVE" | "DISABLED"): Promise<StaffAccount> {
+  return authed(`/users/${userId}/status`, { method: "POST", body: JSON.stringify({ status }) });
+}
+
+export function assignCategoryCoach(categoryId: string, coachId: string | null): Promise<{ categoryId: string; headCoachId: string | null; playersUpdated: number }> {
+  return authed(`/categories/${categoryId}/head-coach`, { method: "PUT", body: JSON.stringify({ coachId }) });
+}

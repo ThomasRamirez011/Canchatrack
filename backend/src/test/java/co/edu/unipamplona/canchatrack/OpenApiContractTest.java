@@ -694,6 +694,36 @@ class OpenApiContractTest {
         assertThat((List<String>) request.get("required")).containsExactlyInAnyOrder("guardianId", "categoryId", "player");
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void maintenanceCoachAndStaffEndpointsAreDocumentedAndMatchTheDtos() throws Exception {
+        Map<String, Object> spec = load();
+        Map<String, Object> paths = (Map<String, Object>) spec.get("paths");
+        Map<String, Object> schemas = (Map<String, Object>) ((Map<String, Object>) spec.get("components")).get("schemas");
+
+        assertThat(((Map<String, Object>) paths.get("/players/{playerId}")).keySet()).contains("patch");
+        assertThat(((Map<String, Object>) paths.get("/players/{playerId}/withdrawal")).keySet()).contains("post");
+        assertThat(((Map<String, Object>) paths.get("/categories/{categoryId}/head-coach")).keySet()).contains("put");
+        assertThat(((Map<String, Object>) paths.get("/users")).keySet()).contains("get", "post");
+        assertThat(((Map<String, Object>) paths.get("/users/{userId}/status")).keySet()).contains("post");
+
+        Map<String, String> dtos = Map.of(
+                "UpdatePlayerRequest", "co.edu.unipamplona.canchatrack.players.infrastructure.PlayersDtos$UpdatePlayerRequest",
+                "PlayerProfileResponse", "co.edu.unipamplona.canchatrack.players.infrastructure.PlayersDtos$PlayerProfileResponse",
+                "AssignCategoryCoachRequest", "co.edu.unipamplona.canchatrack.players.infrastructure.PlayersDtos$AssignCategoryCoachRequest",
+                "CategoryCoachResponse", "co.edu.unipamplona.canchatrack.players.infrastructure.PlayersDtos$CategoryCoachResponse",
+                "StaffAccountResponse", "co.edu.unipamplona.canchatrack.identity.infrastructure.AuthDtos$StaffAccountResponse",
+                "ChangeUserStatusRequest", "co.edu.unipamplona.canchatrack.identity.infrastructure.AuthDtos$ChangeUserStatusRequest");
+        for (Map.Entry<String, String> dto : dtos.entrySet()) {
+            Map<String, Object> documented = (Map<String, Object>) schemas.get(dto.getKey());
+            assertThat(documented).as("esquema %s", dto.getKey()).isNotNull();
+            List<String> actual = Arrays.stream(Class.forName(dto.getValue()).getRecordComponents())
+                    .map(java.lang.reflect.RecordComponent::getName).toList();
+            assertThat(((Map<String, Object>) documented.get("properties")).keySet())
+                    .as("campos de %s", dto.getKey()).containsExactlyInAnyOrderElementsOf(actual);
+        }
+    }
+
     private Map<String, Object> load() throws Exception {
         try (InputStream in = getClass().getResourceAsStream(SPEC)) {
             assertThat(in).as("%s en el classpath", SPEC).isNotNull();

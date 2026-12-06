@@ -3,6 +3,8 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import type { ApiUser, Callup, IneligibilityCause, MatchDetail, Venue } from "@/lib/api";
 import EnrollPlayerModal, { type DigitizeFormInput, type DigitizeResult, type GuardianLookupResult } from "./EnrollPlayerModal";
+import EditPlayerModal from "./EditPlayerModal";
+import { CategoriesPanel, StaffPanel } from "./StaffSettings";
 
 export type TeamData = {
   id: string;
@@ -194,7 +196,7 @@ function Sidebar({ active, setActive, open, onClose, paymentCount, user, onLogou
   );
 }
 
-export default function CanchaTrackApp({ teams, players, events, venues, user, onLogout, onCreateEvent, onRecordPayment, onSetPlayerStatus, onLoadCallup, onProposeCallup, onConfirmCallup, onDownloadReport, onLookupGuardian, onDigitizePlayer }: {
+export default function CanchaTrackApp({ teams, players, events, venues, user, onLogout, onCreateEvent, onRecordPayment, onSetPlayerStatus, onLoadCallup, onProposeCallup, onConfirmCallup, onDownloadReport, onLookupGuardian, onDigitizePlayer, onReload }: {
   teams: TeamData[];
   players: PlayerData[];
   events: EventData[];
@@ -203,13 +205,14 @@ export default function CanchaTrackApp({ teams, players, events, venues, user, o
   onLogout: () => void;
   onCreateEvent: (input: NewEventInput) => Promise<ActionOutcome>;
   onRecordPayment: (playerId: string, chargeId: string, amount: number, playerName: string) => Promise<ActionOutcome>;
-  onSetPlayerStatus: (player: PlayerData, mode: "suspend" | "reinstate", reason: string) => Promise<ActionOutcome>;
+  onSetPlayerStatus: (player: PlayerData, mode: "suspend" | "reinstate" | "withdraw", reason: string) => Promise<ActionOutcome>;
   onLoadCallup: (categoryId: string, eventId: string) => Promise<CallupLoad>;
   onProposeCallup: (matchId: string, playerIds: string[]) => Promise<ActionOutcome>;
   onConfirmCallup: (matchId: string) => Promise<ActionOutcome>;
   onDownloadReport: (kind: ReportKind, team: TeamData) => Promise<ActionOutcome>;
   onLookupGuardian: (documentType: string, documentNumber: string) => Promise<GuardianLookupResult>;
   onDigitizePlayer: (input: DigitizeFormInput) => Promise<DigitizeResult>;
+  onReload: () => Promise<void>;
 }) {
   const [isCreatingEvent, setIsCreatingEvent] = useState(false);
   const [isVerifyingPayment, setIsVerifyingPayment] = useState(false);
@@ -218,14 +221,12 @@ export default function CanchaTrackApp({ teams, players, events, venues, user, o
   const [playerFilter, setPlayerFilter] = useState("Todos");
   const [toast, setToast] = useState("");
   const [settingsTab, setSettingsTab] = useState("Información del club");
-  const [categories, setCategories] = useState(teams.map((item) => item.shortLabel));
   const [notificationPrefs, setNotificationPrefs] = useState<Record<string, boolean>>({
     "Pagos recibidos": true,
     "Pagos vencidos": true,
     "Recordatorios de partidos": true,
     "Cambios en el calendario": false,
   });
-  const [disabledUsers, setDisabledUsers] = useState<string[]>([]);
   const [clubMenuOpen, setClubMenuOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [selectedTeam, setSelectedTeam] = useState(teams[0]?.label ?? "");
@@ -236,7 +237,8 @@ export default function CanchaTrackApp({ teams, players, events, venues, user, o
   const [verifyingPlayerId, setVerifyingPlayerId] = useState("");
   const [calendarMonth, setCalendarMonth] = useState(todayLocal().slice(0, 7));
   const [callup, setCallup] = useState<{ open: boolean; loading: boolean; busy: boolean; error: string; detail: MatchDetail | null }>({ open: false, loading: false, busy: false, error: "", detail: null });
-  const [statusModal, setStatusModal] = useState<{ player: PlayerData; mode: "suspend" | "reinstate" } | null>(null);
+  const [statusModal, setStatusModal] = useState<{ player: PlayerData; mode: "suspend" | "reinstate" | "withdraw" } | null>(null);
+  const [editPlayer, setEditPlayer] = useState<PlayerData | null>(null);
   const [statusReason, setStatusReason] = useState("");
   const [statusError, setStatusError] = useState("");
   const [statusBusy, setStatusBusy] = useState(false);
@@ -347,7 +349,7 @@ export default function CanchaTrackApp({ teams, players, events, venues, user, o
     const detail = callup.detail;
     if (detail) void runCallupAction(() => onConfirmCallup(detail.match.id));
   };
-  const openStatus = (player: PlayerData, mode: "suspend" | "reinstate") => {
+  const openStatus = (player: PlayerData, mode: "suspend" | "reinstate" | "withdraw") => {
     setStatusModal({ player, mode });
     setStatusReason("");
     setStatusError("");
@@ -355,8 +357,8 @@ export default function CanchaTrackApp({ teams, players, events, venues, user, o
   const submitStatus = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!statusModal) return;
-    if (statusModal.mode === "suspend" && !statusReason.trim()) {
-      setStatusError("Escribe el motivo para deshabilitar al jugador.");
+    if (statusModal.mode !== "reinstate" && !statusReason.trim()) {
+      setStatusError(statusModal.mode === "withdraw" ? "Escribe el motivo del retiro." : "Escribe el motivo para deshabilitar al jugador.");
       return;
     }
     setStatusBusy(true);
@@ -554,9 +556,13 @@ export default function CanchaTrackApp({ teams, players, events, venues, user, o
                       <strong>{player.attendance}%</strong>
                       <span className={player.pending ? "orange-copy" : "green-copy"}>{player.pending ? (player.pending.overdue ? "Vencida" : "Pendiente") : "Al día"}</span>
                       <span className={`status-chip ${player.enabled ? "status-ok" : "status-warn"}`}>{player.enabled ? "Habilitado" : player.state === "SUSPENDED" ? "Deshabilitado" : "No habilitado"}</span>
-                      {player.state === "ACTIVE" ? <Button variant="soft" onClick={() => openStatus(player, "suspend")}>Deshabilitar</Button>
-                        : player.state === "SUSPENDED" ? <Button variant="soft" onClick={() => openStatus(player, "reinstate")}>Rehabilitar</Button>
-                        : <span className="table-note">En evaluación</span>}
+                      <span className="row-actions">
+                        {player.state === "ACTIVE" ? <Button variant="soft" onClick={() => openStatus(player, "suspend")}>Deshabilitar</Button>
+                          : player.state === "SUSPENDED" ? <Button variant="soft" onClick={() => openStatus(player, "reinstate")}>Rehabilitar</Button>
+                          : <span className="table-note">En evaluación</span>}
+                        {canEnroll && <Button variant="ghost" onClick={() => setEditPlayer(player)}>Editar</Button>}
+                        {canEnroll && <Button variant="ghost" onClick={() => openStatus(player, "withdraw")}>Retirar</Button>}
+                      </span>
                     </div>
                   ))}
                 </div>
@@ -646,15 +652,9 @@ export default function CanchaTrackApp({ teams, players, events, venues, user, o
                     <div className="form-actions"><Button variant="soft" onClick={() => showToast("Cambios descartados")}>Cancelar</Button><Button onClick={() => showToast("Información del club guardada")}>Guardar cambios</Button></div>
                   </div>
                 </> : settingsTab === "Categorías y equipos" ? <>
-                  <div className="panel-heading"><div><div className="section-title">Categorías y equipos</div><div className="section-subtitle">Organiza los grupos formativos del club</div></div><Button variant="soft" onClick={() => setCategories([...categories, `Sub-${11 - categories.length}`])}><Icon name="plus" /> Nueva categoría</Button></div>
-                  <div className="settings-list">
-                    {categories.map((category, index) => <div className="settings-row" key={`${category}-${index}`}>
-                      <div className={`category-mark ${index % 2 ? "category-green" : ""}`}><Icon name="users" /></div>
-                      <div className="settings-copy"><strong>{category}</strong><span>{index === 0 ? "24 jugadores · Carlos Ramírez" : index === 1 ? "18 jugadores · Laura Gómez" : "Sin jugadores · Entrenador por asignar"}</span></div>
-                      <span className="status-chip status-ok">Activa</span>
-                      <Button variant="ghost" onClick={() => showToast(`Editando categoría ${category}`)}><Icon name="chevron" className="size-4" /></Button>
-                    </div>)}
-                  </div>
+                  {canEnroll
+                    ? <CategoriesPanel categories={teams.map((item) => ({ id: item.id, label: item.label, total: item.total, coach: item.coach, coachId: item.coachId }))} notify={showToast} onChanged={() => void onReload()} />
+                    : <p className="modal-note">Solo la coordinación administra las categorías y sus entrenadores.</p>}
                 </> : settingsTab === "Notificaciones" ? <>
                   <div className="panel-heading"><div><div className="section-title">Notificaciones</div><div className="section-subtitle">Elige qué novedades quieres recibir</div></div></div>
                   <div className="settings-list">
@@ -666,18 +666,9 @@ export default function CanchaTrackApp({ teams, players, events, venues, user, o
                   </div>
                   <div className="settings-footer"><Button onClick={() => showToast("Preferencias de notificación guardadas")}>Guardar preferencias</Button></div>
                 </> : <>
-                  <div className="panel-heading"><div><div className="section-title">Usuarios y permisos</div><div className="section-subtitle">Controla quién puede administrar la información del club</div></div><Button variant="soft" onClick={() => showToast("Invitación enviada por correo")}><Icon name="plus" /> Invitar usuario</Button></div>
-                  <div className="settings-list">
-                    {[["CR", "Carlos Ramírez", "carlos@deportivonorte.co", "Administrador", "blue"], ["LG", "Laura Gómez", "laura@deportivonorte.co", "Entrenadora", "green"], ["AM", "Andrea Moreno", "tesoreria@deportivonorte.co", "Tesorería", "purple"]].map(user => {
-                      const disabled = disabledUsers.includes(user[1]);
-                      return <div className={`settings-row ${disabled ? "user-disabled" : ""}`} key={user[1]}>
-                        <div className={`avatar avatar-${user[4]}`}>{user[0]}</div>
-                        <div className="settings-copy"><strong>{user[1]}</strong><span>{user[2]}</span></div>
-                        <span className="role-chip">{user[3]}</span>
-                        <Button variant="ghost" onClick={() => { setDisabledUsers(disabled ? disabledUsers.filter(name => name !== user[1]) : [...disabledUsers, user[1]]); showToast(disabled ? `${user[1]} reactivado` : `${user[1]} desactivado`); }}>{disabled ? "Reactivar" : "Desactivar"}</Button>
-                      </div>;
-                    })}
-                  </div>
+                  {canEnroll
+                    ? <StaffPanel currentUserId={user.id} notify={showToast} onChanged={() => void onReload()} />
+                    : <p className="modal-note">Solo la coordinación administra los usuarios y permisos.</p>}
                 </>}
               </div>
             </section>
@@ -774,12 +765,15 @@ export default function CanchaTrackApp({ teams, players, events, venues, user, o
           onDigitize={onDigitizePlayer}
         />
       )}
+      {editPlayer && (
+        <EditPlayerModal player={editPlayer} onClose={() => setEditPlayer(null)} onSaved={async (message) => { await onReload(); showToast(message); }} />
+      )}
       {statusModal && (
         <div className="modal-layer" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !statusBusy) setStatusModal(null); }}>
           <section className="player-modal" role="dialog" aria-modal="true" aria-labelledby="status-title">
             <div className="modal-heading">
               <div>
-                <div className="section-title" id="status-title">{statusModal.mode === "suspend" ? "Deshabilitar jugador" : "Rehabilitar jugador"}</div>
+                <div className="section-title" id="status-title">{statusModal.mode === "suspend" ? "Deshabilitar jugador" : statusModal.mode === "withdraw" ? "Retirar jugador" : "Rehabilitar jugador"}</div>
                 <div className="section-subtitle">{statusModal.player.name} · Código {statusModal.player.number}</div>
               </div>
               <button type="button" onClick={() => setStatusModal(null)} disabled={statusBusy} aria-label="Cerrar"><Icon name="close" /></button>
@@ -787,15 +781,17 @@ export default function CanchaTrackApp({ teams, players, events, venues, user, o
             <form className="player-form" onSubmit={submitStatus}>
               <p className="modal-note">{statusModal.mode === "suspend"
                 ? "El jugador conserva su categoría y su historial, pero deja de estar habilitado: sale de la lista de asistencia, no recibe cobro mensual y no puede ser convocado."
-                : "El jugador vuelve a estar activo en su categoría."}</p>
+                : statusModal.mode === "withdraw"
+                  ? "El retiro es definitivo: el jugador sale de la plantilla, de la asistencia y del cobro mensual, libera su cupo y su ficha queda solo de lectura. Su historial se conserva."
+                  : "El jugador vuelve a estar activo en su categoría."}</p>
               <label>
-                {statusModal.mode === "suspend" ? "Motivo (obligatorio)" : "Motivo (opcional)"}
-                <textarea value={statusReason} maxLength={500} onChange={(event) => setStatusReason(event.target.value)} placeholder={statusModal.mode === "suspend" ? "Por ejemplo: lesión prolongada, solicitud del acudiente…" : "Por ejemplo: ya fue dado de alta"} autoFocus />
+                {statusModal.mode === "reinstate" ? "Motivo (opcional)" : "Motivo (obligatorio)"}
+                <textarea value={statusReason} maxLength={500} onChange={(event) => setStatusReason(event.target.value)} placeholder={statusModal.mode === "suspend" ? "Por ejemplo: lesión prolongada, solicitud del acudiente…" : statusModal.mode === "withdraw" ? "Por ejemplo: se mudó de ciudad, solicitud del acudiente…" : "Por ejemplo: ya fue dado de alta"} autoFocus />
               </label>
               {statusError && <div className="form-error"><Icon name="alert" />{statusError}</div>}
               <div className="modal-actions">
                 <button type="button" className="button button-soft" onClick={() => setStatusModal(null)} disabled={statusBusy}>Cancelar</button>
-                <button type="submit" className="button button-primary" disabled={statusBusy}>{statusBusy ? "Guardando…" : statusModal.mode === "suspend" ? "Deshabilitar" : "Rehabilitar"}</button>
+                <button type="submit" className="button button-primary" disabled={statusBusy}>{statusBusy ? "Guardando…" : statusModal.mode === "suspend" ? "Deshabilitar" : statusModal.mode === "withdraw" ? "Retirar" : "Rehabilitar"}</button>
               </div>
             </form>
           </section>

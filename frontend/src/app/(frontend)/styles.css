@@ -434,3 +434,8 @@ button { font: inherit; }
 .enroll-errors { margin: 0; padding-left: 18px; color: #b8433b; font-size: 10px; line-height: 1.6; }
 .enroll-receipt { display: grid; gap: 4px; padding: 14px 16px; border: 1px solid #bfe3d0; border-radius: 10px; background: #f1fbf6; color: #1f6b49; font-size: 12px; }
 .enroll-receipt strong { font-size: 13px; }
+
+.row-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
+.row-actions .button-ghost { min-width: 0; padding: 0 8px; color: var(--blue); font-size: 9px; }
+.settings-row select { min-height: 36px; max-width: 190px; padding: 0 10px; border: 1px solid var(--line); border-radius: 9px; outline: 0; color: var(--ink); background: white; font-size: 11px; }
+.settings-row select:focus { border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-soft); }

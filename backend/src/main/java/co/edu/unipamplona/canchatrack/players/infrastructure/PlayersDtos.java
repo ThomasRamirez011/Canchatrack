@@ -17,6 +17,7 @@ import co.edu.unipamplona.canchatrack.players.application.EnrollmentSummary;
 import co.edu.unipamplona.canchatrack.players.application.MonthlyBillingResult;
 import co.edu.unipamplona.canchatrack.players.application.RegistrationResult;
 import co.edu.unipamplona.canchatrack.players.application.PageResult;
+import co.edu.unipamplona.canchatrack.players.application.CategoryCoachChange;
 import co.edu.unipamplona.canchatrack.players.application.PlayerDetail;
 import co.edu.unipamplona.canchatrack.players.application.PlayerStatusChange;
 import co.edu.unipamplona.canchatrack.players.application.PlayerSummary;
@@ -225,6 +226,17 @@ public final class PlayersDtos {
         }
     }
 
+    /** Entrenador titular de la categoría; {@code coachId} nulo la deja sin entrenador. */
+    public record AssignCategoryCoachRequest(UUID coachId) {
+    }
+
+    public record CategoryCoachResponse(UUID categoryId, UUID headCoachId, int playersUpdated) {
+
+        static CategoryCoachResponse from(CategoryCoachChange change) {
+            return new CategoryCoachResponse(change.categoryId(), change.headCoachId(), change.playersUpdated());
+        }
+    }
+
     public record CategorySuggestionResponse(UUID playerId, int birthYear, CategoryResponse suggested) {
 
         static CategorySuggestionResponse from(CategorySuggestion suggestion) {
@@ -245,6 +257,24 @@ public final class PlayersDtos {
             UUID headCoachId,
             List<UUID> evaluatorIds,
             String capacityExceptionReason) {
+    }
+
+    /** Corrección de los datos de un jugador (se envían completos). */
+    public record UpdatePlayerRequest(
+            @NotBlank(message = "El nombre es obligatorio.") @Size(max = 100, message = "El nombre es demasiado largo.") String firstName,
+            @NotBlank(message = "El apellido es obligatorio.") @Size(max = 100, message = "El apellido es demasiado largo.") String lastName,
+            @NotBlank(message = "El tipo de documento es obligatorio.") @Size(max = 10, message = "Tipo de documento no válido.") String documentType,
+            @NotBlank(message = "El número de documento es obligatorio.") @Size(max = 30, message = "El número de documento es demasiado largo.") String documentNumber,
+            @NotNull(message = "La fecha de nacimiento es obligatoria.") LocalDate birthDate) {
+    }
+
+    public record PlayerProfileResponse(UUID id, String code, String firstName, String lastName, String documentType,
+                                        String documentNumber, LocalDate birthDate, String status) {
+
+        static PlayerProfileResponse from(PlayerDetail p) {
+            return new PlayerProfileResponse(p.id(), p.code(), p.firstName(), p.lastName(), p.documentType(),
+                    p.documentNumber(), p.birthDate(), p.status().name());
+        }
     }
 
     public record PlayerStatusRequest(String reason) {

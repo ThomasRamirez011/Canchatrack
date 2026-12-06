@@ -19,8 +19,10 @@ public class JdbcDigitizationStore implements DigitizationStore {
 
     @Override
     public void insertDigitizedAssignment(UUID playerId, UUID categoryId, UUID createdBy) {
-        jdbc.update("INSERT INTO category_assignments (player_id, category_id, kind, created_by) "
-                + "VALUES (?, ?, 'DIGITIZED', ?)", playerId, categoryId, createdBy);
+        // El entrenador titular es el de la categoría (puede no tener todavía).
+        jdbc.update("INSERT INTO category_assignments (player_id, category_id, head_coach_id, kind, created_by) "
+                + "SELECT ?, c.id, c.head_coach_id, 'DIGITIZED', ? FROM categories c WHERE c.id = ?",
+                playerId, createdBy, categoryId);
     }
 
     @Override

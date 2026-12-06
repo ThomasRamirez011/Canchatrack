@@ -390,6 +390,23 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
   /users:
+    get:
+      tags: [users]
+      operationId: listStaffUsers
+      summary: Lista las cuentas del personal (solo coordinador).
+      description: |
+        Cuentas con algún rol vigente de personal (coordinador, entrenador, evaluador o comité técnico); no incluye
+        acudientes. Nunca expone la contraseña. Ordenadas por nombre.
+      responses:
+        '200':
+          description: Cuentas del personal.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/StaffAccountResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
     post:
       tags: [users]
       operationId: createStaffUser
@@ -410,6 +427,33 @@ paths:
               schema: { $ref: '#/components/schemas/UserResponse' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+  /users/{userId}/status:
+    post:
+      tags: [users]
+      operationId: changeStaffUserStatus
+      summary: Habilita o deshabilita una cuenta del personal (solo coordinador).
+      description: |
+        `DISABLED` impide nuevos inicios de sesión y revoca las sesiones vigentes; `ACTIVE` la vuelve a habilitar.
+        No se puede deshabilitar la cuenta propia ni al último coordinador activo (409). Queda auditado
+        (`USER_DISABLED`, `USER_ENABLED`). Las cuentas de acudiente no se administran aquí (404).
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ChangeUserStatusRequest' }
+      responses:
+        '200':
+          description: Cuenta actualizada (o sin cambios si ya tenía ese estado).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StaffAccountResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
   /guardians:
     post:
@@ -792,6 +836,32 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/CategoryResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+  /categories/{categoryId}/head-coach:
+    put:
+      tags: [categories]
+      operationId: assignCategoryHeadCoach
+      summary: Fija el entrenador titular de una categoría (solo coordinador).
+      description: |
+        `coachId` debe ser una cuenta activa con rol COACH; nulo deja la categoría sin entrenador. Los jugadores
+        digitalizados de la categoría pasan a cargo de ese entrenador; las asignaciones decididas por el comité o por un
+        ascenso conservan el que se fijó entonces. Queda auditado (`CATEGORY_COACH_ASSIGNED`).
+      parameters:
+        - { name: categoryId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AssignCategoryCoachRequest' }
+      responses:
+        '200':
+          description: Entrenador fijado.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CategoryCoachResponse' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -1974,6 +2044,61 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PromotionResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+  /players/{playerId}:
+    patch:
+      tags: [players]
+      operationId: updatePlayer
+      summary: Corrige los datos de un jugador (solo coordinador).
+      description: |
+        Se envían los cinco campos completos y se validan con las mismas reglas que la inscripción. Un documento ya
+        registrado por otro jugador responde 409; un jugador retirado es de solo lectura (409). La auditoría
+        (`PLAYER_UPDATED`) registra qué campos cambiaron, no sus valores.
+      parameters:
+        - { name: playerId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdatePlayerRequest' }
+      responses:
+        '200':
+          description: Jugador actualizado (o sin cambios si los datos coinciden).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PlayerProfileResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+  /players/{playerId}/withdrawal:
+    post:
+      tags: [players]
+      operationId: withdrawPlayer
+      summary: Retira a un jugador (solo coordinador).
+      description: |
+        Pasa a WITHDRAWN (estado final, de solo lectura) desde cualquier estado salvo WITHDRAWN, REJECTED o
+        SEASON_CLOSED, con motivo obligatorio (hasta 500 caracteres). Conserva categoría e historial, libera el cupo, y
+        sale de la plantilla, la asistencia y el cobro mensual. Queda en `state_history` y en la auditoría
+        (`PLAYER_WITHDRAWN`).
+      parameters:
+        - { name: playerId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PlayerStatusRequest' }
+      responses:
+        '200':
+          description: Jugador retirado.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PlayerStatusResponse' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -3779,14 +3904,64 @@ components:
     PlayerStatusRequest:
       type: object
       properties:
-        reason: { type: [string, 'null'], maxLength: 500, description: Obligatorio al deshabilitar; opcional al rehabilitar. }
+        reason: { type: [string, 'null'], maxLength: 500, description: Obligatorio al deshabilitar y al retirar; opcional al rehabilitar. }
     PlayerStatusResponse:
       type: object
       required: [playerId, previousStatus, status]
       properties:
         playerId: { type: string, format: uuid }
-        previousStatus: { type: string, enum: [ACTIVE, SUSPENDED] }
-        status: { type: string, enum: [ACTIVE, SUSPENDED] }
+        previousStatus: { type: string, enum: [SUBMITTED, COMMITTEE_PENDING, CATEGORY_ASSIGNED, PENDING_REGISTRATION, ACTIVE, IN_EVALUATION, PROMOTION_APPROVED, SUSPENDED] }
+        status: { type: string, enum: [ACTIVE, SUSPENDED, WITHDRAWN] }
+    UpdatePlayerRequest:
+      type: object
+      required: [firstName, lastName, documentType, documentNumber, birthDate]
+      properties:
+        firstName: { type: string, maxLength: 100 }
+        lastName: { type: string, maxLength: 100 }
+        documentType: { type: string, maxLength: 10 }
+        documentNumber: { type: string, maxLength: 30 }
+        birthDate: { type: string, format: date }
+    PlayerProfileResponse:
+      type: object
+      required: [id, code, firstName, lastName, documentType, documentNumber, birthDate, status]
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string }
+        firstName: { type: string }
+        lastName: { type: string }
+        documentType: { type: string }
+        documentNumber: { type: string }
+        birthDate: { type: string, format: date }
+        status: { type: string }
+    AssignCategoryCoachRequest:
+      type: object
+      properties:
+        coachId: { type: [string, 'null'], format: uuid, description: Entrenador titular; nulo deja la categoría sin entrenador. }
+    CategoryCoachResponse:
+      type: object
+      required: [categoryId, playersUpdated]
+      properties:
+        categoryId: { type: string, format: uuid }
+        headCoachId: { type: [string, 'null'], format: uuid }
+        playersUpdated: { type: integer, description: Asignaciones de jugadores digitalizados que pasaron a ese entrenador. }
+    StaffAccountResponse:
+      type: object
+      required: [id, email, fullName, roles, status, emailVerified]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string }
+        fullName: { type: string }
+        roles:
+          type: array
+          items: { type: string, enum: [COORDINATOR, COACH, EVALUATOR, COMMITTEE] }
+        status: { type: string, enum: [ACTIVE, LOCKED, DISABLED] }
+        emailVerified: { type: boolean }
+        lastLoginAt: { type: [string, 'null'], format: date-time }
+    ChangeUserStatusRequest:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [ACTIVE, DISABLED] }
     CreateTournamentRequest:
       type: object
       properties:
