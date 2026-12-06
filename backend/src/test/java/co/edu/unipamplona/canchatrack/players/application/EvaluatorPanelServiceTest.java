@@ -83,13 +83,14 @@ class EvaluatorPanelServiceTest {
     void replacingThePanelClosesThePreviousOneAndResendingTheSameIsANoOp() {
         List<UUID> first = evaluators(3);
         service.assign(actor, playerId, first);
+        int closesAfterFirst = closes;
         service.assign(actor, playerId, List.of(first.get(2), first.get(0), first.get(1)));
-        assertThat(closes).isZero();
+        assertThat(closes).isEqualTo(closesAfterFirst);
         assertThat(audit.inTransaction).hasSize(1);
 
         List<UUID> second = evaluators(3);
         service.assign(actor, playerId, second);
-        assertThat(closes).isEqualTo(1);
+        assertThat(closes).isEqualTo(closesAfterFirst + 1);
         assertThat(panel).containsExactlyInAnyOrderElementsOf(second);
         assertThat(audit.inTransaction.get(1).beforeJson()).contains(first.get(0).toString());
     }

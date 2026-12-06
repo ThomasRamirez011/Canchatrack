@@ -642,3 +642,69 @@ export function uploadPlayerDocument(playerId: string, input: UploadDocumentInpu
 export function downloadDocumentVersion(playerId: string, version: DocumentVersion): Promise<void> {
   return downloadFile(`/players/${playerId}/documents/versions/${version.id}/file`, version.fileName);
 }
+
+// --- Evaluaciones y ascensos ---------------------------------------------------------------------------------------
+
+export type Verdict = "FAVORABLE" | "FOLLOW_UP_REQUIRED" | "UNFAVORABLE";
+
+export type EvaluatorDecision = {
+  id: string;
+  roundId: string;
+  evaluatorId: string;
+  verdict: Verdict;
+  justification?: string | null;
+  actions?: string | null;
+  periodStart: string;
+  periodEnd: string;
+  current: boolean;
+  decidedAt: string;
+};
+
+export type EvaluationRound = {
+  id: string;
+  playerId: string;
+  periodStart: string;
+  periodEnd: string;
+  dueAt?: string | null;
+  status: "OPEN" | "CLOSED";
+  result?: "APPROVED" | "FOLLOW_UP" | null;
+  followUpPlan?: string | null;
+  closedAt?: string | null;
+  outcome?: "PENDING" | "FOLLOW_UP" | "APPROVED" | null;
+  decisions?: EvaluatorDecision[];
+};
+
+export function fetchPlayerAssignment(playerId: string): Promise<{ evaluatorIds: string[]; categoryName: string; playerStatus: string }> {
+  return authed(`/players/${playerId}/assignment`);
+}
+
+export function assignEvaluatorPanel(playerId: string, evaluatorIds: string[]): Promise<{ playerId: string; evaluatorIds: string[] }> {
+  return authed(`/players/${playerId}/evaluator-panel`, { method: "PUT", body: JSON.stringify({ evaluatorIds }) });
+}
+
+export function fetchEvaluationRounds(playerId: string): Promise<EvaluationRound[]> {
+  return authed<EvaluationRound[]>(`/players/${playerId}/evaluation-rounds`);
+}
+
+export function fetchEvaluationRound(roundId: string): Promise<EvaluationRound> {
+  return authed<EvaluationRound>(`/evaluation-rounds/${roundId}`);
+}
+
+export function openEvaluationRound(playerId: string, input: { periodStart: string; periodEnd: string; dueAt: string }): Promise<EvaluationRound> {
+  return authed<EvaluationRound>(`/players/${playerId}/evaluation-rounds`, { method: "POST", body: JSON.stringify(input) });
+}
+
+export function decideEvaluation(roundId: string, input: { verdict: Verdict; justification?: string; actions?: string }): Promise<EvaluatorDecision> {
+  return authed<EvaluatorDecision>(`/evaluation-rounds/${roundId}/decision`, { method: "PUT", body: JSON.stringify(input) });
+}
+
+export function closeEvaluationRound(roundId: string, followUpPlan?: string): Promise<EvaluationRound> {
+  return authed<EvaluationRound>(`/evaluation-rounds/${roundId}/close`, {
+    method: "POST",
+    body: JSON.stringify(followUpPlan?.trim() ? { followUpPlan: followUpPlan.trim() } : {}),
+  });
+}
+
+export function promotePlayer(playerId: string, headCoachId: string, targetCategoryId?: string): Promise<{ categoryName: string }> {
+  return authed(`/players/${playerId}/promotion`, { method: "POST", body: JSON.stringify({ headCoachId, ...(targetCategoryId ? { targetCategoryId } : {}) }) });
+}
