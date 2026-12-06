@@ -29,10 +29,15 @@ import { formatMoney, mapOverview } from "@/lib/map-overview";
 import CanchaTrackApp, { type CallupLoad, type NewEventInput, type PlayerData, type ReportKind, type TeamData } from "./CanchaTrackApp";
 import type { DigitizeFormInput, DigitizeResult, GuardianLookupResult } from "./EnrollPlayerModal";
 import LoginScreen from "./LoginScreen";
+import GuardianPortal from "./GuardianPortal";
 
 type Phase = "starting" | "login" | "loading" | "ready" | "failed";
 
 const CLUB_OFFSET = "-05:00"; // Colombia no usa horario de verano.
+const STAFF_ROLES = ["COORDINATOR", "COACH", "EVALUATOR", "COMMITTEE"];
+
+/** Cuenta de acudiente sin ningún rol del personal: no usa el tablero del club, sino su portal. */
+const isGuardianOnly = (user: { roles: string[] }) => user.roles.includes("GUARDIAN") && !user.roles.some((role) => STAFF_ROLES.includes(role));
 
 export default function ClubApp() {
   const [phase, setPhase] = useState<Phase>("starting");
@@ -50,6 +55,11 @@ export default function ClubApp() {
   }, []);
 
   const load = useCallback(async () => {
+    const stored = loadSession();
+    if (stored && isGuardianOnly(stored.user)) {
+      setPhase("ready"); // el portal del acudiente carga sus propios datos
+      return;
+    }
     try {
       const [data, places] = await Promise.all([fetchOverview(), fetchVenues().catch(() => [] as Venue[])]);
       setOverview(data);
@@ -234,6 +244,9 @@ export default function ClubApp() {
   }
   if (phase === "login" || !session) {
     return <LoginScreen onLogin={handleLogin} notice={message} />;
+  }
+  if (isGuardianOnly(session.user)) {
+    return <GuardianPortal user={session.user} onLogout={() => signOut()} />;
   }
   if (phase === "failed" || !data) {
     return (

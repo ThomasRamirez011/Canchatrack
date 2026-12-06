@@ -502,3 +502,13 @@ button { font: inherit; }
 .evaluation-decisions { display: grid; gap: 6px; }
 .evaluation-decision { display: grid; gap: 3px; padding: 8px 10px; border-radius: 8px; background: #f8fafc; font-size: 10px; }
 .evaluation-block textarea { padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; font: inherit; font-size: 11px; color: var(--ink); }
+
+.guardian-card { display: grid; gap: 14px; padding: 20px; }
+.guardian-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.guardian-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+.guardian-block { display: grid; gap: 6px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; font-size: 11px; }
+.guardian-block > strong, .guardian-list > strong { color: var(--ink); font-size: 12px; }
+.guardian-figure { color: var(--ink); font-size: 22px; font-weight: 800; }
+.guardian-list { display: grid; gap: 6px; font-size: 11px; }
+.guardian-row { display: flex; justify-content: space-between; gap: 10px; padding: 8px 10px; border-radius: 8px; background: #f8fafc; color: #536174; }
+@media (max-width: 640px) { .guardian-grid { grid-template-columns: 1fr; } .guardian-row { flex-direction: column; } }
