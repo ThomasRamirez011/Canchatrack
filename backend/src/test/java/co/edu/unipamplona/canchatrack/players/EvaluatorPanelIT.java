@@ -1,6 +1,7 @@
 package co.edu.unipamplona.canchatrack.players;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -180,5 +181,16 @@ class EvaluatorPanelIT {
         }
         send(post(API + "/evaluation-rounds/" + round + "/close"), Map.of(), coordinator.token()).andExpect(status().isOk());
         assertThat(jdbc.queryForObject("SELECT status FROM players WHERE id = ?", String.class, player)).isEqualTo("PROMOTION_APPROVED");
+
+        // El jugador con ascenso aprobado sigue en el tablero: desde ahí la coordinación puede ejecutar el ascenso.
+        JsonNode overview = body(mvc.perform(get(API + "/dashboard/club").header("Authorization", "Bearer " + coordinator.token()))
+                .andExpect(status().isOk()));
+        String shown = null;
+        for (JsonNode row : overview.get("players")) {
+            if (player.toString().equals(row.get("playerId").asString())) {
+                shown = row.get("status").asString();
+            }
+        }
+        assertThat(shown).isEqualTo("PROMOTION_APPROVED");
     }
 }

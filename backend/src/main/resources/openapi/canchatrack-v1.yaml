@@ -4459,7 +4459,7 @@ components:
         categoryId: { type: string, format: uuid }
         code: { type: string }
         fullName: { type: string }
-        status: { type: string, enum: [ACTIVE, IN_EVALUATION, SUSPENDED] }
+        status: { type: string, enum: [ACTIVE, IN_EVALUATION, PROMOTION_APPROVED, SUSPENDED] }
         attendance: { type: integer, minimum: 0, maximum: 100 }
         enabled: { type: boolean }
         pendingCharge:
