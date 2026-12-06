@@ -241,10 +241,5 @@ final class CommitteeFakes {
         public boolean exists(UUID fileId) {
             return known.contains(fileId);
         }
-
-        @Override
-        public boolean isUploadedBy(UUID fileId, UUID userId) {
-            return known.contains(fileId);
-        }
     }
 }

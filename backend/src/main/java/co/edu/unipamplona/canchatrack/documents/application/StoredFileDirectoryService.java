@@ -19,9 +19,4 @@ public class StoredFileDirectoryService implements StoredFileDirectory {
     public boolean exists(UUID fileId) {
         return fileId != null && files.exists(fileId);
     }
-
-    @Override
-    public boolean isUploadedBy(UUID fileId, UUID userId) {
-        return fileId != null && userId != null && files.isUploadedBy(fileId, userId);
-    }
 }

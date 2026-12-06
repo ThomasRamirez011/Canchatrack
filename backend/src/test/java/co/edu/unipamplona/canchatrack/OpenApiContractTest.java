@@ -639,25 +639,23 @@ class OpenApiContractTest {
 
     @SuppressWarnings("unchecked")
     @Test
-    void assistedEnrollmentEndpointsAreDocumentedAuthenticatedAndMatchTheDtos() throws Exception {
+    void guardianProvisioningEndpointsAreDocumentedAuthenticatedAndMatchTheDtos() throws Exception {
         Map<String, Object> spec = load();
         Map<String, Object> paths = (Map<String, Object>) spec.get("paths");
         Map<String, Object> schemas = (Map<String, Object>) ((Map<String, Object>) spec.get("components")).get("schemas");
 
-        assertThat(paths.keySet()).contains("/guardians/lookup", "/guardians/assisted", "/enrollments/assisted");
+        assertThat(paths.keySet()).contains("/guardians/lookup", "/guardians/assisted");
+        assertThat(paths).doesNotContainKey("/enrollments/assisted");
         Map<String, Object> lookup = (Map<String, Object>) ((Map<String, Object>) paths.get("/guardians/lookup")).get("get");
         Map<String, Object> createGuardian = (Map<String, Object>) ((Map<String, Object>) paths.get("/guardians/assisted")).get("post");
-        Map<String, Object> enroll = (Map<String, Object>) ((Map<String, Object>) paths.get("/enrollments/assisted")).get("post");
-        for (Map<String, Object> operation : List.of(lookup, createGuardian, enroll)) {
+        for (Map<String, Object> operation : List.of(lookup, createGuardian)) {
             // Solo el coordinador: heredan el esquema global (bearerAuth) y documentan 401 y 403.
             assertThat(operation).doesNotContainKey("security");
             assertThat(((Map<String, Object>) operation.get("responses")).keySet()).contains("401", "403");
         }
         assertThat(((Map<String, Object>) lookup.get("responses")).keySet()).contains("404");
-        assertThat(((Map<String, Object>) enroll.get("responses")).keySet()).contains("201", "404", "409", "422");
 
         Map<String, String> dtos = Map.of(
-                "SubmitAssistedEnrollmentRequest", "co.edu.unipamplona.canchatrack.players.infrastructure.PlayersDtos$SubmitAssistedEnrollmentRequest",
                 "AssistedGuardianRequest", "co.edu.unipamplona.canchatrack.identity.infrastructure.AuthDtos$AssistedGuardianRequest",
                 "GuardianProfileResponse", "co.edu.unipamplona.canchatrack.identity.infrastructure.AuthDtos$GuardianProfileResponse");
         for (Map.Entry<String, String> dto : dtos.entrySet()) {
@@ -668,11 +666,6 @@ class OpenApiContractTest {
             assertThat(((Map<String, Object>) documented.get("properties")).keySet())
                     .as("campos de %s", dto.getKey()).containsExactlyInAnyOrderElementsOf(actual);
         }
-
-        Map<String, Object> request = (Map<String, Object>) schemas.get("SubmitAssistedEnrollmentRequest");
-        assertThat((List<String>) request.get("required")).containsExactlyInAnyOrder("callId", "guardianId", "player", "consentEvidenceFileId");
-        Map<String, Object> documents = (Map<String, Object>) ((Map<String, Object>) request.get("properties")).get("documents");
-        assertThat(documents.get("maxItems")).isEqualTo(co.edu.unipamplona.canchatrack.documents.application.EnrollmentDocumentService.MAX_ATTACHMENTS);
     }
 
     @SuppressWarnings("unchecked")

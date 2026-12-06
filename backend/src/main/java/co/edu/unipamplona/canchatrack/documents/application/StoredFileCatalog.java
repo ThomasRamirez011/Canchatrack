@@ -6,6 +6,4 @@ import java.util.UUID;
 public interface StoredFileCatalog {
 
     boolean exists(UUID fileId);
-
-    boolean isUploadedBy(UUID fileId, UUID userId);
 }

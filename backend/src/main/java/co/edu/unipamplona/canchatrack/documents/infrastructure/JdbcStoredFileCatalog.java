@@ -21,11 +21,4 @@ public class JdbcStoredFileCatalog implements StoredFileCatalog {
         Boolean exists = jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM stored_files WHERE id = ?)", Boolean.class, fileId);
         return Boolean.TRUE.equals(exists);
     }
-
-    @Override
-    public boolean isUploadedBy(UUID fileId, UUID userId) {
-        Boolean owned = jdbc.queryForObject(
-                "SELECT EXISTS (SELECT 1 FROM stored_files WHERE id = ? AND uploaded_by = ?)", Boolean.class, fileId, userId);
-        return Boolean.TRUE.equals(owned);
-    }
 }
