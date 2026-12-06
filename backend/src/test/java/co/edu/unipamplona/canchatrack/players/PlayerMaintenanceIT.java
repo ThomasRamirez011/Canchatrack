@@ -109,7 +109,7 @@ class PlayerMaintenanceIT {
         return request;
     }
 
-    private String status(UUID player) {
+    private String playerStatus(UUID player) {
         return jdbc.queryForObject("SELECT status FROM players WHERE id = ?", String.class, player);
     }
 
@@ -186,7 +186,7 @@ class PlayerMaintenanceIT {
                 coordinator.token()).andExpect(status().isOk()));
         assertThat(result.get("previousStatus").asString()).isEqualTo("ACTIVE");
         assertThat(result.get("status").asString()).isEqualTo("WITHDRAWN");
-        assertThat(status(player)).isEqualTo("WITHDRAWN");
+        assertThat(playerStatus(player)).isEqualTo("WITHDRAWN");
         assertThat(count("""
                 SELECT count(*) FROM state_history WHERE entity_id = ? AND transition_code = 'WITHDRAW'
                   AND to_state = 'WITHDRAWN' AND reason = 'Se mudó de ciudad'
@@ -216,7 +216,7 @@ class PlayerMaintenanceIT {
                 .andExpect(status().isNotFound());
         send(post(API + "/players/" + player + "/withdrawal"), Map.of("reason", "Sin permiso"), staff("COACH").token())
                 .andExpect(status().isForbidden());
-        assertThat(status(player)).isEqualTo("ACTIVE");
+        assertThat(playerStatus(player)).isEqualTo("ACTIVE");
         UUID rejected = player("REJECTED", document());
         send(post(API + "/players/" + rejected + "/withdrawal"), Map.of("reason", "Ya rechazado"), coordinator.token())
                 .andExpect(status().isConflict());
