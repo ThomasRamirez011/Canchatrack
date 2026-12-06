@@ -452,3 +452,24 @@ export function setStaffStatus(userId: string, status: "ACTIVE" | "DISABLED"): P
 export function assignCategoryCoach(categoryId: string, coachId: string | null): Promise<{ categoryId: string; headCoachId: string | null; playersUpdated: number }> {
   return authed(`/categories/${categoryId}/head-coach`, { method: "PUT", body: JSON.stringify({ coachId }) });
 }
+
+// ---------- primera contraseña de un acudiente (sin correo) ----------
+
+export type SetupLink = { token: string; url: string | null; expiresAt: string };
+
+/** Pide el enlace de primera contraseña de un acudiente que aún no activó su cuenta (solo coordinación). */
+export function issueGuardianSetupLink(guardianId: string): Promise<SetupLink> {
+  return authed<SetupLink>(`/guardians/${guardianId}/setup-link`, { method: "POST" });
+}
+
+/** Dirección de la pantalla donde el acudiente fija su contraseña (el front es estático: el token va en la consulta). */
+export function buildPasswordSetupUrl(token: string): string {
+  const base = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+  return `${window.location.origin}${base}/reset-password/?token=${encodeURIComponent(token)}`;
+}
+
+/** Fija la contraseña con el token de un solo uso (no requiere sesión). */
+export async function confirmPasswordReset(token: string, newPassword: string): Promise<void> {
+  const response = await send("/auth/password-reset/confirm", { method: "POST", body: JSON.stringify({ token, newPassword }) });
+  if (!response.ok) throw await parseError(response);
+}

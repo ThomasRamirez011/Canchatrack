@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.UUID;
 
 import co.edu.unipamplona.canchatrack.identity.application.GuardianProfile;
+import co.edu.unipamplona.canchatrack.identity.application.PasswordRecoveryService.SetupLink;
 import co.edu.unipamplona.canchatrack.identity.application.StaffAccountView;
 import co.edu.unipamplona.canchatrack.identity.application.TokenPair;
 import co.edu.unipamplona.canchatrack.identity.application.UserView;
@@ -92,6 +93,19 @@ public final class AuthDtos {
         public static GuardianProfileResponse from(GuardianProfile profile) {
             return new GuardianProfileResponse(profile.id(), profile.userId(), profile.fullName(), profile.email(),
                     profile.documentType(), profile.documentNumber(), profile.phone(), profile.emailVerified());
+        }
+    }
+
+    /** Enlace de primera contraseña para un acudiente (un solo uso). {@code url} es nulo si el servidor no conoce la dirección del front. */
+    public record SetupLinkResponse(String token, String url, Instant expiresAt) {
+
+        static SetupLinkResponse from(SetupLink link) {
+            return new SetupLinkResponse(link.token(), link.url().isEmpty() ? null : link.url(), link.expiresAt());
+        }
+
+        @Override
+        public String toString() {
+            return "SetupLinkResponse[expiresAt=" + expiresAt + "]";
         }
     }
 

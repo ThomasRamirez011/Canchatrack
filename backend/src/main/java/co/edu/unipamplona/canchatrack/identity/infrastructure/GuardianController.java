@@ -1,8 +1,11 @@
 package co.edu.unipamplona.canchatrack.identity.infrastructure;
 
+import java.util.UUID;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -20,6 +23,7 @@ import co.edu.unipamplona.canchatrack.identity.domain.RateLimitBucket;
 import co.edu.unipamplona.canchatrack.identity.infrastructure.AuthDtos.AssistedGuardianRequest;
 import co.edu.unipamplona.canchatrack.identity.infrastructure.AuthDtos.GuardianProfileResponse;
 import co.edu.unipamplona.canchatrack.identity.infrastructure.AuthDtos.RegisterGuardianRequest;
+import co.edu.unipamplona.canchatrack.identity.infrastructure.AuthDtos.SetupLinkResponse;
 import co.edu.unipamplona.canchatrack.identity.infrastructure.AuthDtos.UserResponse;
 import co.edu.unipamplona.canchatrack.shared.domain.DomainException;
 import co.edu.unipamplona.canchatrack.shared.domain.ErrorCode;
@@ -76,6 +80,17 @@ public class GuardianController {
         CreateAssistedGuardianCommand command = new CreateAssistedGuardianCommand(request.email(), request.fullName(),
                 request.documentType(), request.documentNumber(), request.phone());
         return GuardianProfileResponse.from(administration.provision(command, CurrentUser.require().id(),
+                ClientOrigins.from(http)));
+    }
+
+    /**
+     * Enlace de primera contraseña para un acudiente que aún no activó su cuenta (el correo puede no llegar). Un solo uso;
+     * se audita quién lo pidió. A una cuenta ya activa responde 409.
+     */
+    @PostMapping("/{guardianId}/setup-link")
+    @PreAuthorize("hasRole('COORDINATOR')")
+    public SetupLinkResponse issueSetupLink(@PathVariable UUID guardianId, HttpServletRequest http) {
+        return SetupLinkResponse.from(administration.issueSetupLink(guardianId, CurrentUser.require().id(),
                 ClientOrigins.from(http)));
     }
 }

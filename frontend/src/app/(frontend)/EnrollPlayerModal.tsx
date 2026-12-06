@@ -15,7 +15,7 @@ export type DigitizeFormInput = {
 };
 
 export type DigitizeResult =
-  | { ok: true; player: DigitizedPlayer; guardianCreated: boolean; guardianEmail: string }
+  | { ok: true; player: DigitizedPlayer; guardianCreated: boolean; guardianEmail: string; setupUrl: string | null; setupExpiresAt: string | null }
   | { ok: false; error: string; fieldErrors: string[] };
 
 export type GuardianLookupResult = { ok: true; guardian: GuardianProfile | null } | { ok: false; error: string };
@@ -115,7 +115,9 @@ export default function EnrollPlayerModal({
               <strong>Jugador registrado · {created.playerCode}</strong>
               <span>Quedó activo en la categoría {created.categoryName}.</span>
             </div>
-            {guardianCreated && (
+            {done.setupUrl ? (
+              <SetupLinkBox url={done.setupUrl} email={guardianEmail} created={guardianCreated} expiresAt={done.setupExpiresAt} />
+            ) : guardianCreated && (
               <p className="enroll-note">Se envió a {guardianEmail} un enlace para que el acudiente cree su contraseña.</p>
             )}
             <div className="modal-actions">
@@ -214,6 +216,28 @@ export default function EnrollPlayerModal({
           </div>
         </form>
       </section>
+    </div>
+  );
+}
+
+/** Enlace de primera contraseña: se entrega solo al acudiente (es una credencial de un solo uso). */
+function SetupLinkBox({ url, email, created, expiresAt }: { url: string; email: string; created: boolean; expiresAt: string | null }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  };
+  const until = expiresAt ? new Date(expiresAt).toLocaleString("es-CO", { timeZone: "America/Bogota", dateStyle: "short", timeStyle: "short" }) : "";
+  return (
+    <div className="enroll-link" role="status">
+      <strong>{created ? "Cuenta del acudiente creada" : "El acudiente aún no ha activado su cuenta"} · {email}</strong>
+      <span>El correo puede no llegar. Entrega este enlace solo al acudiente para que cree su contraseña (sirve una vez{until ? `, vence ${until}` : ""}).</span>
+      <input readOnly value={url} onFocus={(event) => event.currentTarget.select()} aria-label="Enlace para crear la contraseña" />
+      <button type="button" className="button button-soft" onClick={copy}>{copied ? "Copiado" : "Copiar enlace"}</button>
     </div>
   );
 }
