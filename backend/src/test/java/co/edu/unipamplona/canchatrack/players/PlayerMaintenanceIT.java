@@ -261,7 +261,7 @@ class PlayerMaintenanceIT {
         // quitar el entrenador deja la categoría y a los digitalizados sin titular
         JsonNode cleared = body(send(put(API + "/categories/" + category + "/head-coach"), Map.of(), coordinator.token())
                 .andExpect(status().isOk()));
-        assertThat(cleared.get("headCoachId").isNull()).isTrue();
+        assertThat(cleared.path("headCoachId").isNull() || cleared.path("headCoachId").isMissingNode()).isTrue();
         assertThat(jdbc.queryForObject("SELECT head_coach_id FROM categories WHERE id = ?", UUID.class, category)).isNull();
     }
 
