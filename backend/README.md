@@ -1022,6 +1022,16 @@ Todo es de la coordinación y queda auditado.
   `DISABLED`). Deshabilitar impide nuevos inicios de sesión y revoca los refresh tokens; no se puede deshabilitar la cuenta
   propia ni al último coordinador activo. `USER_DISABLED` / `USER_ENABLED` en la auditoría.
 
+## Enlace de primera contraseña del acudiente (identity)
+
+El hosting gratuito bloquea el correo saliente, así que el enlace que se envía al crear un acudiente asistido puede no
+llegar. `POST /guardians/{guardianId}/setup-link` (solo coordinación) entrega el enlace a la coordinación para dárselo en
+persona. Reglas: solo para una cuenta que **aún no se activó** (correo sin confirmar; a una cuenta en uso responde 409 y
+debe usar «Olvidé mi contraseña»), un solo uso, cada emisión revoca la anterior, y se audita
+(`GUARDIAN_SETUP_LINK_ISSUED`) con la coordinación como autor y **sin** el token. El acudiente lo usa en
+`/reset-password/?token=…` del frontend, que llama a `POST /auth/password-reset/confirm`; al hacerlo queda su correo
+confirmado. El token es una credencial: la pantalla de inscripción lo muestra una vez para copiarlo.
+
 ## Contenedor e integración continua
 
 - **`Dockerfile`** (multi-etapa): compila con Maven 3.9 y Temurin 21, extrae las capas de Spring Boot y ejecuta sobre `eclipse-temurin:21-jre-alpine` con un

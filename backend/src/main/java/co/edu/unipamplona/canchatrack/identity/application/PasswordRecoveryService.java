@@ -120,6 +120,34 @@ public class PasswordRecoveryService {
         audit(ACTION_RESET_REQUESTED, account.id(), Outcome.SUCCESS, null, origin);
     }
 
+    /** Enlace de un solo uso emitido por la coordinación; {@code url} es vacío si no hay dirección del front configurada. */
+    public record SetupLink(String token, String url, Instant expiresAt) {
+    }
+
+    /**
+     * Emite un enlace de primera contraseña sin pasar por el correo (el servidor de correo puede no estar disponible).
+     * Solo para una cuenta activa que aún no se activó: con el correo sin confirmar, es decir, que nadie ha podido
+     * fijar su propia contraseña. A una cuenta ya activa no se le emite (evita tomar el control de una cuenta en uso).
+     * Revoca el enlace anterior pendiente. El llamador audita quién lo pidió.
+     *
+     * @return vacío si la cuenta no existe, está deshabilitada o ya está activada
+     */
+    @Transactional
+    public Optional<SetupLink> issueSetupLink(UUID userId, ClientOrigin origin) {
+        Instant now = clock.instant();
+        Optional<UserAccount> found = users.findByIdForUpdate(userId);
+        if (found.isEmpty() || found.get().status() != AccountStatus.ACTIVE || found.get().passwordHash() == null
+                || found.get().isEmailVerified()) {
+            return Optional.empty();
+        }
+        tokens.revokeOutstanding(userId, AccountTokenPurpose.PASSWORD_RESET, now);
+        String raw = OpaqueToken.generate();
+        Instant expiresAt = now.plus(settings.resetTtl());
+        tokens.insert(new AccountTokenStore.NewAccountToken(UUID.randomUUID(), userId, AccountTokenPurpose.PASSWORD_RESET,
+                OpaqueToken.sha256Hex(raw), now, expiresAt, ip(origin)));
+        return Optional.of(new SetupLink(raw, settings.resetUrl(raw), expiresAt));
+    }
+
     /**
      * Fija la contraseña nueva con el token del correo. Un token inexistente, usado, revocado o vencido produce el
      * mismo error. Todo error de validación se devuelve junto, sin consumir el token.

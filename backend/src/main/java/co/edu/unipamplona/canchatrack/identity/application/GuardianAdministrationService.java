@@ -34,6 +34,7 @@ import co.edu.unipamplona.canchatrack.shared.domain.IdDocumentType;
 public class GuardianAdministrationService {
 
     static final String ACTION_PROVISIONED = "GUARDIAN_PROVISIONED";
+    static final String ACTION_SETUP_LINK = "GUARDIAN_SETUP_LINK_ISSUED";
     private static final int MAX_FULL_NAME = 200;
     private static final Pattern PHONE = Pattern.compile("[0-9+() -]{7,30}");
 
@@ -124,6 +125,30 @@ public class GuardianAdministrationService {
                 .build());
         return new GuardianProfile(guardianId, created.id(), fullName, email, type.orElseThrow().name(),
                 number.orElseThrow(), phone, false);
+    }
+
+    /**
+     * Enlace para que el acudiente fije su primera contraseña, entregado a la coordinación en lugar de enviarse por
+     * correo. Solo mientras la cuenta no se haya activado; cada emisión revoca la anterior y queda auditada (sin el
+     * token).
+     *
+     * @throws DomainException 404 si el acudiente no existe; 409 si su cuenta ya está activa
+     */
+    @Transactional
+    public PasswordRecoveryService.SetupLink issueSetupLink(UUID guardianId, UUID coordinatorId, ClientOrigin origin) {
+        GuardianRegistry.GuardianRecord record = guardians.findById(guardianId)
+                .orElseThrow(() -> new DomainException(ErrorCode.RESOURCE_NOT_FOUND, "El acudiente no existe."));
+        PasswordRecoveryService.SetupLink link = recovery.issueSetupLink(record.userId(), origin)
+                .orElseThrow(() -> new DomainException(ErrorCode.RESOURCE_STATE_CONFLICT,
+                        "La cuenta del acudiente ya está activa: debe usar «Olvidé mi contraseña»."));
+        ClientOrigin from = origin == null ? ClientOrigin.UNKNOWN : origin;
+        audit.write(AuditRecord.builder(ACTION_SETUP_LINK, "user")
+                .actor(coordinatorId, RoleCode.COORDINATOR.name())
+                .entity(record.userId())
+                .after("{\"guardianId\":\"" + guardianId + "\"}")
+                .origin(from.ip(), from.userAgent())
+                .build());
+        return link;
     }
 
     private Optional<GuardianProfile> profileOf(GuardianRegistry.GuardianRecord record) {

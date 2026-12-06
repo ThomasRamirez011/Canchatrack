@@ -212,6 +212,49 @@ class GuardianProvisioningIT {
     }
 
     @Test
+    void theCoordinatorHandsOverAOneTimeSetupLinkWhenTheEmailCannotBeDelivered() throws Exception {
+        Staff coordinator = staff("COORDINATOR");
+        String email = "enlace-" + UUID.randomUUID() + "@club.test";
+        JsonNode created = body(postJson("/guardians/assisted", newGuardianRequest(email, randomDigits()), coordinator.token())
+                .andExpect(status().isCreated()));
+        String guardianId = created.get("id").asString();
+        UUID userId = UUID.fromString(created.get("userId").asString());
+
+        JsonNode link = body(postJson("/guardians/" + guardianId + "/setup-link", Map.of(), coordinator.token())
+                .andExpect(status().isOk()));
+        String token = link.get("token").asString();
+        assertThat(token).isNotBlank();
+        assertThat(link.get("expiresAt").asString()).isNotBlank();
+        assertThat(countAudit("GUARDIAN_SETUP_LINK_ISSUED", coordinator.userId(), null)).isEqualTo(1L);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_events WHERE action = 'GUARDIAN_SETUP_LINK_ISSUED' "
+                + "AND (after_state::text LIKE '%' || CAST(? AS text) || '%' OR coalesce(reason, '') LIKE '%' || CAST(? AS text) || '%')",
+                Integer.class, token, token)).isZero();
+
+        // Un enlace nuevo revoca el anterior: solo el último sirve.
+        String latest = body(postJson("/guardians/" + guardianId + "/setup-link", Map.of(), coordinator.token())
+                .andExpect(status().isOk())).get("token").asString();
+        postJson("/auth/password-reset/confirm", Map.of("token", token, "newPassword", NEW_PASSWORD), null)
+                .andExpect(status().is4xxClientError());
+        postJson("/auth/password-reset/confirm", Map.of("token", latest, "newPassword", NEW_PASSWORD), null)
+                .andExpect(status().isNoContent());
+        login(email, NEW_PASSWORD).andExpect(status().isOk());
+
+        // Ya activada, no se vuelve a emitir (evita tomar una cuenta en uso).
+        postJson("/guardians/" + guardianId + "/setup-link", Map.of(), coordinator.token()).andExpect(status().isConflict());
+        assertThat(jdbc.queryForObject("SELECT email_verified_at IS NOT NULL FROM users WHERE id = ?", Boolean.class, userId)).isTrue();
+    }
+
+    @Test
+    void theSetupLinkIsOnlyForTheCoordinatorAndExistingGuardians() throws Exception {
+        Staff coordinator = staff("COORDINATOR");
+        postJson("/guardians/" + UUID.randomUUID() + "/setup-link", Map.of(), coordinator.token()).andExpect(status().isNotFound());
+        Guardian guardian = selfRegisteredGuardian();
+        postJson("/guardians/" + guardian.guardianId() + "/setup-link", Map.of(), guardian.token()).andExpect(status().isForbidden());
+        postJson("/guardians/" + guardian.guardianId() + "/setup-link", Map.of(), staff("COACH").token()).andExpect(status().isForbidden());
+        postJson("/guardians/" + guardian.guardianId() + "/setup-link", Map.of(), null).andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void provisioningReportsInvalidAndDuplicatedDataAndIsOnlyForTheCoordinator() throws Exception {
         Staff coordinator = staff("COORDINATOR");
         Guardian existing = selfRegisteredGuardian();

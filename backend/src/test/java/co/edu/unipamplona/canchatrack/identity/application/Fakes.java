@@ -174,6 +174,17 @@ final class Fakes {
         }
 
         @Override
+        public Optional<GuardianRecord> findById(UUID guardianId) {
+            return guardianIdByUser.entrySet().stream().filter(e -> e.getValue().equals(guardianId)).findFirst()
+                    .flatMap(e -> userByDocument.entrySet().stream().filter(d -> d.getValue().equals(e.getKey())).findFirst()
+                            .map(d -> {
+                                String[] parts = d.getKey().split(":", 2);
+                                return new GuardianRecord(guardianId, e.getKey(), IdDocumentType.valueOf(parts[0]), parts[1],
+                                        phoneByUser.get(e.getKey()));
+                            }));
+        }
+
+        @Override
         public Optional<GuardianRecord> findByDocument(IdDocumentType type, String normalizedNumber) {
             UUID userId = userByDocument.get(type + ":" + normalizedNumber);
             if (userId == null) {

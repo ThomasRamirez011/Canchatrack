@@ -10,6 +10,8 @@ import {
   fetchMatchByEvent,
   fetchOverview,
   fetchVenues,
+  issueGuardianSetupLink,
+  buildPasswordSetupUrl,
   loadSession,
   logout,
   lookupGuardian,
@@ -137,6 +139,7 @@ export default function ClubApp() {
 
   const handleDigitizePlayer = async (input: DigitizeFormInput): Promise<DigitizeResult> => {
     let guardianCreated = false;
+    let setupExpiresAt: string | null = null;
     try {
       let guardian = input.guardian.mode === "existing" ? input.guardian.guardian : null;
       if (input.guardian.mode === "new") {
@@ -162,7 +165,18 @@ export default function ClubApp() {
         player: input.player,
       });
       await load();
-      return { ok: true, player, guardianCreated, guardianEmail: guardian.email };
+      // El correo puede no llegar (Render bloquea el SMTP): si la cuenta aún no se activó, se entrega el enlace a la coordinación.
+      let setupUrl: string | null = null;
+      if (!guardian.emailVerified) {
+        try {
+          const link = await issueGuardianSetupLink(guardian.id);
+          setupUrl = buildPasswordSetupUrl(link.token);
+          setupExpiresAt = link.expiresAt;
+        } catch {
+          /* sin enlace: queda el correo como camino */
+        }
+      }
+      return { ok: true, player, guardianCreated, guardianEmail: guardian.email, setupUrl, setupExpiresAt };
     } catch (failure) {
       const fieldErrors = failure instanceof ApiError ? Object.values(failure.fieldErrors) : [];
       const prefix = guardianCreated ? "El acudiente quedó registrado, pero el jugador no se registró. " : "";

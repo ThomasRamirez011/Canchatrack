@@ -150,4 +150,47 @@ class GuardianAdministrationServiceTest {
         assertThat(error.getCode()).isEqualTo(ErrorCode.VALIDATION_FAILED);
         assertThat(errorFields(error)).containsExactlyInAnyOrder("documentType", "documentNumber");
     }
+
+    @Test
+    void issuesAOneTimeSetupLinkForAnAccountThatIsNotActivatedYetAndAuditsWithoutTheToken() {
+        GuardianProfile profile = provision("link@club.test", "55001");
+
+        PasswordRecoveryService.SetupLink link = service.issueSetupLink(profile.id(), coordinator, ClientOrigin.UNKNOWN);
+
+        assertThat(link.token()).isNotBlank();
+        assertThat(link.url()).startsWith("https://club.test/reset-password?token=");
+        assertThat(link.expiresAt()).isNotNull();
+        AuditRecord record = audit.records.get(audit.records.size() - 1);
+        assertThat(record.action()).isEqualTo("GUARDIAN_SETUP_LINK_ISSUED");
+        assertThat(record.actorId()).isEqualTo(coordinator);
+        assertThat(record.entityId()).isEqualTo(profile.userId());
+        assertThat(String.valueOf(record.afterJson())).doesNotContain(link.token());
+    }
+
+    @Test
+    void aNewSetupLinkReplacesThePreviousOne() {
+        GuardianProfile profile = provision("again@club.test", "55002");
+        String first = service.issueSetupLink(profile.id(), coordinator, ClientOrigin.UNKNOWN).token();
+        String second = service.issueSetupLink(profile.id(), coordinator, ClientOrigin.UNKNOWN).token();
+        assertThat(second).isNotEqualTo(first);
+    }
+
+    @Test
+    void doesNotIssueALinkForAnUnknownGuardianOrAnAlreadyActiveAccount() {
+        try {
+            service.issueSetupLink(UUID.randomUUID(), coordinator, ClientOrigin.UNKNOWN);
+            throw new AssertionError("se esperaba 404");
+        } catch (DomainException e) {
+            assertThat(e.getCode()).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
+        }
+
+        GuardianProfile profile = provision("active@club.test", "55003");
+        users.markEmailVerified(profile.userId(), java.time.Instant.parse("2026-12-05T12:00:00Z"));
+        try {
+            service.issueSetupLink(profile.id(), coordinator, ClientOrigin.UNKNOWN);
+            throw new AssertionError("se esperaba 409");
+        } catch (DomainException e) {
+            assertThat(e.getCode()).isEqualTo(ErrorCode.RESOURCE_STATE_CONFLICT);
+        }
+    }
 }

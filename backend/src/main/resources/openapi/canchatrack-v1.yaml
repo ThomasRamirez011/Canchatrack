@@ -525,6 +525,28 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
+  /guardians/{guardianId}/setup-link:
+    post:
+      tags: [guardians]
+      operationId: issueGuardianSetupLink
+      summary: Entrega a la coordinación el enlace para que un acudiente fije su primera contraseña (solo coordinador).
+      description: |
+        Alternativa al correo cuando este no puede entregarse. Solo para un acudiente que aún no activó su cuenta (correo sin
+        confirmar); a una cuenta ya activa responde 409 y debe usar «Olvidé mi contraseña». El enlace es de un solo uso,
+        vence según la configuración y cada emisión revoca la anterior. Se audita (`GUARDIAN_SETUP_LINK_ISSUED`) con la
+        cuenta de la coordinación como autor y sin el token. El token es una credencial: entregarlo solo al acudiente.
+      parameters:
+        - { name: guardianId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Enlace emitido.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SetupLinkResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /calls/open:
     get:
       tags: [calls]
@@ -2988,6 +3010,13 @@ components:
         backupCodes:
           type: array
           items: { type: string }
+    SetupLinkResponse:
+      type: object
+      required: [token, expiresAt]
+      properties:
+        token: { type: string, description: Credencial de un solo uso; se envía a POST /auth/password-reset/confirm. }
+        url: { type: [string, 'null'], description: Enlace completo si el servidor conoce la dirección del front. }
+        expiresAt: { type: string, format: date-time }
     UserResponse:
       type: object
       required: [id, email, fullName, roles, emailVerified]

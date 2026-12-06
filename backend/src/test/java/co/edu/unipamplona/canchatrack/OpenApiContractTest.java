@@ -706,6 +706,7 @@ class OpenApiContractTest {
         assertThat(((Map<String, Object>) paths.get("/categories/{categoryId}/head-coach")).keySet()).contains("put");
         assertThat(((Map<String, Object>) paths.get("/users")).keySet()).contains("get", "post");
         assertThat(((Map<String, Object>) paths.get("/users/{userId}/status")).keySet()).contains("post");
+        assertThat(((Map<String, Object>) paths.get("/guardians/{guardianId}/setup-link")).keySet()).contains("post");
 
         Map<String, String> dtos = Map.of(
                 "UpdatePlayerRequest", "co.edu.unipamplona.canchatrack.players.infrastructure.PlayersDtos$UpdatePlayerRequest",
@@ -713,7 +714,8 @@ class OpenApiContractTest {
                 "AssignCategoryCoachRequest", "co.edu.unipamplona.canchatrack.players.infrastructure.PlayersDtos$AssignCategoryCoachRequest",
                 "CategoryCoachResponse", "co.edu.unipamplona.canchatrack.players.infrastructure.PlayersDtos$CategoryCoachResponse",
                 "StaffAccountResponse", "co.edu.unipamplona.canchatrack.identity.infrastructure.AuthDtos$StaffAccountResponse",
-                "ChangeUserStatusRequest", "co.edu.unipamplona.canchatrack.identity.infrastructure.AuthDtos$ChangeUserStatusRequest");
+                "ChangeUserStatusRequest", "co.edu.unipamplona.canchatrack.identity.infrastructure.AuthDtos$ChangeUserStatusRequest",
+                "SetupLinkResponse", "co.edu.unipamplona.canchatrack.identity.infrastructure.AuthDtos$SetupLinkResponse");
         for (Map.Entry<String, String> dto : dtos.entrySet()) {
             Map<String, Object> documented = (Map<String, Object>) schemas.get(dto.getKey());
             assertThat(documented).as("esquema %s", dto.getKey()).isNotNull();
