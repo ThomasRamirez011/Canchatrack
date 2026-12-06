@@ -708,3 +708,62 @@ export function closeEvaluationRound(roundId: string, followUpPlan?: string): Pr
 export function promotePlayer(playerId: string, headCoachId: string, targetCategoryId?: string): Promise<{ categoryName: string }> {
   return authed(`/players/${playerId}/promotion`, { method: "POST", body: JSON.stringify({ headCoachId, ...(targetCategoryId ? { targetCategoryId } : {}) }) });
 }
+
+// --- Portal del acudiente ------------------------------------------------------------------------------------------
+
+export type MyPlayer = { id: string; code: string; firstName: string; lastName: string; birthDate: string; status: string };
+
+export type AccountCharge = {
+  id: string;
+  feeName: string;
+  concept: string;
+  period?: string | null;
+  dueDate: string;
+  netAmount: number;
+  outstanding: number;
+  status: "PENDING" | "PARTIAL" | "SETTLED" | "VOIDED";
+};
+
+export type AccountPayment = { id: string; amount: number; method: string; paidAt: string; voided: boolean };
+
+export type PlayerAccount = { playerId: string; charged: number; paid: number; balance: number; charges: AccountCharge[]; payments: AccountPayment[] };
+
+export type PlayerAttendanceSummary = {
+  playerId: string;
+  sessions: number;
+  present: number;
+  late: number;
+  excused: number;
+  acceptedExcuses: number;
+  absent: number;
+  percentage?: number | null;
+};
+
+export type PlayerMatch = {
+  matchId: string;
+  opponent: string;
+  tournamentName?: string | null;
+  startAt: string;
+  matchStatus: "CONFIRMED" | "CANCELLED" | "COMPLETED";
+  authorized: boolean;
+  scoreFor?: number | null;
+  scoreAgainst?: number | null;
+};
+
+/** Jugadores con vínculo vigente con quien consulta (acudiente); el servidor aplica el alcance. */
+export async function fetchMyPlayers(): Promise<MyPlayer[]> {
+  const page = await authed<{ items: MyPlayer[] }>("/players?size=50");
+  return page.items;
+}
+
+export function fetchPlayerAccount(playerId: string): Promise<PlayerAccount> {
+  return authed<PlayerAccount>(`/players/${playerId}/account`);
+}
+
+export function fetchPlayerAttendance(playerId: string): Promise<PlayerAttendanceSummary> {
+  return authed<PlayerAttendanceSummary>(`/players/${playerId}/attendance`);
+}
+
+export function fetchPlayerMatches(playerId: string): Promise<PlayerMatch[]> {
+  return authed<PlayerMatch[]>(`/players/${playerId}/matches`);
+}
