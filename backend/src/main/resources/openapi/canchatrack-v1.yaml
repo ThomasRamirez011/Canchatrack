@@ -888,6 +888,34 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
+  /players/{playerId}/evaluator-panel:
+    put:
+      tags: [players]
+      operationId: assignEvaluatorPanel
+      summary: Fija el panel de tres evaluadores del jugador (solo coordinador).
+      description: |
+        Para jugadores digitalizados, que no pasan por el comité. `evaluatorIds` son exactamente tres cuentas activas
+        distintas con un rol admitido en el panel (`canchatrack.committee.panel-roles`). Solo con el jugador `ACTIVE`: con una
+        ronda abierta el panel no cambia (409 `PLAYER_STATE_CONFLICT`). El panel anterior se cierra y se conserva; reenviar el
+        mismo panel no cambia nada. Queda auditado (`EVALUATOR_PANEL_ASSIGNED`).
+      parameters:
+        - { name: playerId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AssignEvaluatorPanelRequest' }
+      responses:
+        '200':
+          description: Panel vigente.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EvaluatorPanelResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
   /players/{playerId}/category-suggestion:
     get:
       tags: [categories, players]
@@ -3961,6 +3989,22 @@ components:
         documentNumber: { type: string }
         birthDate: { type: string, format: date }
         status: { type: string }
+    AssignEvaluatorPanelRequest:
+      type: object
+      properties:
+        evaluatorIds:
+          type: array
+          minItems: 3
+          maxItems: 3
+          items: { type: string, format: uuid }
+    EvaluatorPanelResponse:
+      type: object
+      required: [playerId, evaluatorIds]
+      properties:
+        playerId: { type: string, format: uuid }
+        evaluatorIds:
+          type: array
+          items: { type: string, format: uuid }
     AssignCategoryCoachRequest:
       type: object
       properties:

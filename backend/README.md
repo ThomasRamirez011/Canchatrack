@@ -1021,6 +1021,12 @@ Todo es de la coordinación y queda auditado.
 - **Cuentas del personal** — `GET /users` (sin acudientes ni contraseñas) y `POST /users/{id}/status` (`ACTIVE` o
   `DISABLED`). Deshabilitar impide nuevos inicios de sesión y revoca los refresh tokens; no se puede deshabilitar la cuenta
   propia ni al último coordinador activo. `USER_DISABLED` / `USER_ENABLED` en la auditoría.
+- **Panel de evaluadores del jugador** — `PUT /players/{id}/evaluator-panel` con `evaluatorIds` (exactamente tres cuentas
+  activas distintas con rol de panel: `canchatrack.committee.panel-roles`). Los jugadores **digitalizados** no pasan por el
+  comité y no traen panel; sin él no se puede abrir una ronda. V24 vuelve opcional `evaluator_assignments.minute_id`: las
+  asignaciones de la coordinación quedan sin acta. Solo con el jugador `ACTIVE` (con una ronda abierta, 409); el panel
+  anterior se cierra con `valid_to` y se conserva; reenviar el mismo panel no escribe nada. `EVALUATOR_PANEL_ASSIGNED` en la
+  auditoría.
 
 ## Enlace de primera contraseña del acudiente (identity)
 
