@@ -75,7 +75,8 @@ public class EvaluatorPanelService {
 
         List<UUID> before = store.currentPanel(playerId);
         List<UUID> requested = distinct.stream().sorted().toList();
-        if (before.equals(requested)) {
+        // Se compara como conjunto: PostgreSQL ordena los uuid por bytes y Java por enteros con signo.
+        if (Set.copyOf(before).equals(Set.copyOf(requested))) {
             return before;
         }
         store.closeCurrentPanel(playerId);
