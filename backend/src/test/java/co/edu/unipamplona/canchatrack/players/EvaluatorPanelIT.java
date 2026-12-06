@@ -13,6 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -45,7 +46,7 @@ class EvaluatorPanelIT {
     private static final String PASSWORD = "Clave-Segura-123";
     private static final String API = "/api/v1";
     /** Rango propio de esta clase para no cruzar años con otras categorías activas. */
-    private static final int YEAR_BASE = 12000;
+    private static final AtomicInteger NEXT_YEAR = new AtomicInteger(12000);
 
     @Autowired
     private MockMvc mvc;
@@ -82,9 +83,10 @@ class EvaluatorPanelIT {
     }
 
     private UUID activePlayerInACategory() {
+        int first = NEXT_YEAR.getAndAdd(3);
         UUID category = jdbc.queryForObject("""
                 INSERT INTO categories (name, birth_year_min, birth_year_max, capacity) VALUES (?, ?, ?, 20) RETURNING id
-                """, UUID.class, "Panel " + UUID.randomUUID(), YEAR_BASE, YEAR_BASE + 1);
+                """, UUID.class, "Panel " + UUID.randomUUID(), first, first + 1);
         UUID player = jdbc.queryForObject("""
                 INSERT INTO players (first_name, last_name, document_type, document_number, birth_date, status)
                 VALUES ('Luis', 'Panel', 'TI', ?, DATE '2013-05-20', 'ACTIVE') RETURNING id
