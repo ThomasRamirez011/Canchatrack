@@ -5,6 +5,8 @@ import type { ApiUser, Callup, IneligibilityCause, MatchDetail, Venue } from "@/
 import EnrollPlayerModal, { type DigitizeFormInput, type DigitizeResult, type GuardianLookupResult } from "./EnrollPlayerModal";
 import BillingPanel from "./BillingPanel";
 import EditPlayerModal from "./EditPlayerModal";
+import AttendanceModal from "./AttendanceModal";
+import PlayerDocumentsModal from "./PlayerDocumentsModal";
 import { CategoriesPanel, StaffPanel } from "./StaffSettings";
 
 export type TeamData = {
@@ -82,6 +84,7 @@ export type EventData = {
   date: string;
   time: string;
   location: string;
+  startAt: string;
 };
 
 type IconName =
@@ -240,12 +243,15 @@ export default function CanchaTrackApp({ teams, players, events, venues, user, o
   const [callup, setCallup] = useState<{ open: boolean; loading: boolean; busy: boolean; error: string; detail: MatchDetail | null }>({ open: false, loading: false, busy: false, error: "", detail: null });
   const [statusModal, setStatusModal] = useState<{ player: PlayerData; mode: "suspend" | "reinstate" | "withdraw" } | null>(null);
   const [editPlayer, setEditPlayer] = useState<PlayerData | null>(null);
+  const [attendanceEvent, setAttendanceEvent] = useState<EventData | null>(null);
+  const [documentsPlayer, setDocumentsPlayer] = useState<PlayerData | null>(null);
   const [statusReason, setStatusReason] = useState("");
   const [statusError, setStatusError] = useState("");
   const [statusBusy, setStatusBusy] = useState(false);
   const [downloading, setDownloading] = useState("");
   const [enrollOpen, setEnrollOpen] = useState(false);
   const canEnroll = user.roles.includes("COORDINATOR");
+  const canTakeAttendance = user.roles.includes("COORDINATOR") || user.roles.includes("COACH");
   const team = teams.find((item) => item.label === selectedTeam) ?? teams[0];
   const teamPlayers = players.filter((player) => player.categoryId === team?.id);
   const teamEvents = events.filter((event) => event.categoryId === team?.id);
@@ -561,6 +567,7 @@ export default function CanchaTrackApp({ teams, players, events, venues, user, o
                         {player.state === "ACTIVE" ? <Button variant="soft" onClick={() => openStatus(player, "suspend")}>Deshabilitar</Button>
                           : player.state === "SUSPENDED" ? <Button variant="soft" onClick={() => openStatus(player, "reinstate")}>Rehabilitar</Button>
                           : <span className="table-note">En evaluación</span>}
+                        {canTakeAttendance && <Button variant="ghost" onClick={() => setDocumentsPlayer(player)}>Documentos</Button>}
                         {canEnroll && <Button variant="ghost" onClick={() => setEditPlayer(player)}>Editar</Button>}
                         {canEnroll && <Button variant="ghost" onClick={() => openStatus(player, "withdraw")}>Retirar</Button>}
                       </span>
@@ -617,7 +624,7 @@ export default function CanchaTrackApp({ teams, players, events, venues, user, o
                   {teamEvents.length ? teamEvents.map(event => {
                     const date = new Date(event.date);
                     const weekday = new Intl.DateTimeFormat("es-CO", { weekday: "short", timeZone: "UTC" }).format(date).replace(".", "").toUpperCase();
-                    return <div className="agenda-row" key={event.id}><div className="agenda-date"><span>{weekday}</span><strong>{String(date.getUTCDate()).padStart(2, "0")}</strong></div><i className={`${event.type}-line`} /><div><strong>{event.title}</strong><span>{event.time} · {event.location}</span></div></div>;
+                    return <div className="agenda-row" key={event.id}><div className="agenda-date"><span>{weekday}</span><strong>{String(date.getUTCDate()).padStart(2, "0")}</strong></div><i className={`${event.type}-line`} /><div className="agenda-copy"><strong>{event.title}</strong><span>{event.time} · {event.location}</span></div>{canTakeAttendance && event.type !== "match" && <Button variant="ghost" onClick={() => setAttendanceEvent(event)}>Asistencia</Button>}</div>;
                   }) : <div className="agenda-empty">No hay actividades programadas para esta categoría.</div>}
                 </div>
               </div>
@@ -769,6 +776,12 @@ export default function CanchaTrackApp({ teams, players, events, venues, user, o
       )}
       {editPlayer && (
         <EditPlayerModal player={editPlayer} onClose={() => setEditPlayer(null)} onSaved={async (message) => { await onReload(); showToast(message); }} />
+      )}
+      {documentsPlayer && (
+        <PlayerDocumentsModal player={documentsPlayer} onClose={() => setDocumentsPlayer(null)} onChanged={() => { void onReload(); }} />
+      )}
+      {attendanceEvent && (
+        <AttendanceModal event={attendanceEvent} onClose={() => setAttendanceEvent(null)} onChanged={(message) => { void onReload(); showToast(message); }} />
       )}
       {statusModal && (
         <div className="modal-layer" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !statusBusy) setStatusModal(null); }}>

@@ -182,7 +182,7 @@ async function parseError(response: Response): Promise<ApiError> {
 
 async function send(path: string, init: RequestInit, token?: string): Promise<Response> {
   const headers = new Headers(init.headers);
-  if (init.body) headers.set("Content-Type", "application/json");
+  if (init.body && !(init.body instanceof FormData)) headers.set("Content-Type", "application/json");
   if (!headers.has("Accept")) headers.set("Accept", "application/json");
   if (token) headers.set("Authorization", `Bearer ${token}`);
   try {
@@ -325,8 +325,13 @@ export function confirmCallup(matchId: string): Promise<unknown> {
 
 // ---------- reportes descargables (CSV, abre en Excel) ----------
 
-export async function downloadCsv(path: string, fileName: string): Promise<void> {
-  const response = await authedResponse(path, { headers: { Accept: "text/csv" } });
+export function downloadCsv(path: string, fileName: string): Promise<void> {
+  return downloadFile(path, fileName, "text/csv");
+}
+
+/** Descarga un archivo protegido (con el token de la sesión) y lo entrega al navegador. */
+export async function downloadFile(path: string, fileName: string, accept = "*/*"): Promise<void> {
+  const response = await authedResponse(path, { headers: { Accept: accept } });
   const blob = await response.blob();
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
@@ -518,4 +523,122 @@ export type MonthlyBillingResult = { players: number; created: number };
 
 export function generateMonthlyBilling(input: { feeId: string; period: string; dueDate: string }): Promise<MonthlyBillingResult> {
   return authed<MonthlyBillingResult>("/billing/monthly", { method: "POST", body: JSON.stringify(input) });
+}
+
+// --- Asistencia por sesión -------------------------------------------------------------------------------------------
+
+export type AttendanceStatus = "PRESENT" | "LATE" | "EXCUSED" | "ABSENT";
+
+export type RosterEntry = {
+  playerId: string;
+  code: string;
+  firstName: string;
+  lastName: string;
+  status?: AttendanceStatus;
+  excuseAccepted: boolean;
+};
+
+export type AttendanceSheet = { eventId: string; closed: boolean; closedAt?: string; entries: RosterEntry[] };
+
+export type AttendanceMark = { playerId: string; status: AttendanceStatus; excuseAccepted?: boolean };
+
+export type AttendanceSyncResult = {
+  replayed: boolean;
+  received: number;
+  accepted: number;
+  duplicates: number;
+  rejected: number;
+  rejections: { clientUuid?: string; playerId?: string; reason: string }[];
+};
+
+export type AttendanceCloseResult = { eventId: string; closedAt: string; autoAbsent: number; total: number };
+
+function newUuid(): string {
+  return globalThis.crypto.randomUUID();
+}
+
+export function fetchAttendance(eventId: string): Promise<AttendanceSheet> {
+  return authed<AttendanceSheet>(`/events/${eventId}/attendance`);
+}
+
+/** Envía el lote con una Idempotency-Key propia: un reintento del mismo envío no duplica marcas. */
+export function syncAttendance(eventId: string, marks: AttendanceMark[], idempotencyKey: string = newUuid()): Promise<AttendanceSyncResult> {
+  const now = new Date().toISOString();
+  const records = marks.map((mark) => ({
+    clientUuid: newUuid(),
+    playerId: mark.playerId,
+    status: mark.status,
+    excuseAccepted: mark.status === "EXCUSED" ? Boolean(mark.excuseAccepted) : false,
+    clientRecordedAt: now,
+  }));
+  return authed<AttendanceSyncResult>(`/events/${eventId}/attendance`, {
+    method: "POST",
+    headers: { "Idempotency-Key": idempotencyKey },
+    body: JSON.stringify({ records }),
+  });
+}
+
+export function closeAttendance(eventId: string): Promise<AttendanceCloseResult> {
+  return authed<AttendanceCloseResult>(`/events/${eventId}/attendance/close`, { method: "POST" });
+}
+
+export function correctAttendance(eventId: string, input: { playerId: string; status: AttendanceStatus; excuseAccepted: boolean; reason: string }): Promise<unknown> {
+  return authed(`/events/${eventId}/attendance/corrections`, { method: "POST", body: JSON.stringify(input) });
+}
+
+// --- Documentos del jugador ----------------------------------------------------------------------------------------
+
+export type DocumentStatus = "MISSING" | "VALID" | "EXPIRING_SOON" | "EXPIRED";
+
+export type DocumentType = {
+  id: string;
+  code: string;
+  name: string;
+  mandatory: boolean;
+  requiresExpiry: boolean;
+  validityDays?: number | null;
+  containsHealthData: boolean;
+  maxSizeBytes?: number | null;
+  allowedContentTypes: string[];
+  active: boolean;
+};
+
+export type DocumentVersion = {
+  id: string;
+  playerId: string;
+  documentTypeId: string;
+  versionNumber: number;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  issuedOn?: string | null;
+  expiresOn?: string | null;
+  notes?: string | null;
+  uploadedAt: string;
+};
+
+export type PlayerDocument = { type: DocumentType; current?: DocumentVersion | null; status: DocumentStatus; uploadAllowed: boolean };
+
+export function fetchPlayerDocuments(playerId: string): Promise<PlayerDocument[]> {
+  return authed<PlayerDocument[]>(`/players/${playerId}/documents`);
+}
+
+export function fetchDocumentVersions(playerId: string, typeId: string): Promise<DocumentVersion[]> {
+  return authed<DocumentVersion[]>(`/players/${playerId}/document-types/${typeId}/versions`);
+}
+
+export type UploadDocumentInput = { documentTypeId: string; file: File; issuedOn?: string; expiresOn?: string; notes?: string };
+
+export function uploadPlayerDocument(playerId: string, input: UploadDocumentInput): Promise<DocumentVersion> {
+  const form = new FormData();
+  form.set("file", input.file);
+  form.set("documentTypeId", input.documentTypeId);
+  if (input.issuedOn) form.set("issuedOn", input.issuedOn);
+  if (input.expiresOn) form.set("expiresOn", input.expiresOn);
+  if (input.notes?.trim()) form.set("notes", input.notes.trim());
+  return authed<DocumentVersion>(`/players/${playerId}/documents`, { method: "POST", body: form });
+}
+
+export function downloadDocumentVersion(playerId: string, version: DocumentVersion): Promise<void> {
+  return downloadFile(`/players/${playerId}/documents/versions/${version.id}/file`, version.fileName);
 }

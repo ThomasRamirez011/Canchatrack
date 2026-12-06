@@ -115,6 +115,7 @@ export function mapOverview(overview: ClubOverview): { teams: TeamData[]; player
         date: localDate(event.startAt),
         time: localTime(event.startAt),
         location: event.venue,
+        startAt: event.startAt,
       };
     });
 
