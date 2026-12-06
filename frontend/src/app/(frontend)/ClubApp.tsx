@@ -45,11 +45,14 @@ export default function ClubApp() {
   const [overview, setOverview] = useState<ClubOverview | null>(null);
   const [venues, setVenues] = useState<Venue[]>([]);
   const [message, setMessage] = useState("");
+  // El tablero del club responde 403 a quien no es personal: esa cuenta ve el portal del acudiente.
+  const [portalOnly, setPortalOnly] = useState(false);
 
   const signOut = useCallback((notice = "") => {
     logout();
     setSession(null);
     setOverview(null);
+    setPortalOnly(false);
     setMessage(notice);
     setPhase("login");
   }, []);
@@ -68,6 +71,9 @@ export default function ClubApp() {
     } catch (failure) {
       if (failure instanceof ApiError && failure.status === 401) {
         signOut("Tu sesión venció. Inicia sesión de nuevo.");
+      } else if (failure instanceof ApiError && failure.status === 403) {
+        setPortalOnly(true);
+        setPhase("ready");
       } else {
         setMessage(failure instanceof Error ? failure.message : "No fue posible cargar el tablero.");
         setPhase("failed");
@@ -245,7 +251,7 @@ export default function ClubApp() {
   if (phase === "login" || !session) {
     return <LoginScreen onLogin={handleLogin} notice={message} />;
   }
-  if (isGuardianOnly(session.user)) {
+  if (portalOnly || isGuardianOnly(session.user)) {
     return <GuardianPortal user={session.user} onLogout={() => signOut()} />;
   }
   if (phase === "failed" || !data) {
