@@ -7,6 +7,7 @@ import BillingPanel from "./BillingPanel";
 import EditPlayerModal from "./EditPlayerModal";
 import AttendanceModal from "./AttendanceModal";
 import PlayerDocumentsModal from "./PlayerDocumentsModal";
+import PlayerEvaluationModal from "./PlayerEvaluationModal";
 import { CategoriesPanel, StaffPanel } from "./StaffSettings";
 
 export type TeamData = {
@@ -40,7 +41,7 @@ export type PlayerData = {
   tone: "blue" | "green" | "orange" | "purple";
   attendance: number;
   enabled: boolean;
-  state: string; // ACTIVE | IN_EVALUATION | SUSPENDED
+  state: string; // ACTIVE | IN_EVALUATION | PROMOTION_APPROVED | SUSPENDED
   pending: { chargeId: string; amount: number; amountLabel: string; concept: string; dueLabel: string; overdue: boolean } | null;
 };
 
@@ -245,12 +246,14 @@ export default function CanchaTrackApp({ teams, players, events, venues, user, o
   const [editPlayer, setEditPlayer] = useState<PlayerData | null>(null);
   const [attendanceEvent, setAttendanceEvent] = useState<EventData | null>(null);
   const [documentsPlayer, setDocumentsPlayer] = useState<PlayerData | null>(null);
+  const [evaluationPlayer, setEvaluationPlayer] = useState<PlayerData | null>(null);
   const [statusReason, setStatusReason] = useState("");
   const [statusError, setStatusError] = useState("");
   const [statusBusy, setStatusBusy] = useState(false);
   const [downloading, setDownloading] = useState("");
   const [enrollOpen, setEnrollOpen] = useState(false);
   const canEnroll = user.roles.includes("COORDINATOR");
+  const canEvaluate = user.roles.includes("COORDINATOR") || user.roles.includes("EVALUATOR");
   const canTakeAttendance = user.roles.includes("COORDINATOR") || user.roles.includes("COACH");
   const team = teams.find((item) => item.label === selectedTeam) ?? teams[0];
   const teamPlayers = players.filter((player) => player.categoryId === team?.id);
@@ -566,7 +569,8 @@ export default function CanchaTrackApp({ teams, players, events, venues, user, o
                       <span className="row-actions">
                         {player.state === "ACTIVE" ? <Button variant="soft" onClick={() => openStatus(player, "suspend")}>Deshabilitar</Button>
                           : player.state === "SUSPENDED" ? <Button variant="soft" onClick={() => openStatus(player, "reinstate")}>Rehabilitar</Button>
-                          : <span className="table-note">En evaluación</span>}
+                          : <span className="table-note">{player.state === "PROMOTION_APPROVED" ? "Ascenso aprobado" : "En evaluación"}</span>}
+                        {canEvaluate && ["ACTIVE", "IN_EVALUATION", "PROMOTION_APPROVED"].includes(player.state) && <Button variant="ghost" onClick={() => setEvaluationPlayer(player)}>Evaluación</Button>}
                         {canTakeAttendance && <Button variant="ghost" onClick={() => setDocumentsPlayer(player)}>Documentos</Button>}
                         {canEnroll && <Button variant="ghost" onClick={() => setEditPlayer(player)}>Editar</Button>}
                         {canEnroll && <Button variant="ghost" onClick={() => openStatus(player, "withdraw")}>Retirar</Button>}
@@ -776,6 +780,9 @@ export default function CanchaTrackApp({ teams, players, events, venues, user, o
       )}
       {editPlayer && (
         <EditPlayerModal player={editPlayer} onClose={() => setEditPlayer(null)} onSaved={async (message) => { await onReload(); showToast(message); }} />
+      )}
+      {evaluationPlayer && (
+        <PlayerEvaluationModal player={evaluationPlayer} user={user} onClose={() => setEvaluationPlayer(null)} onChanged={() => { void onReload(); }} />
       )}
       {documentsPlayer && (
         <PlayerDocumentsModal player={documentsPlayer} onClose={() => setDocumentsPlayer(null)} onChanged={() => { void onReload(); }} />

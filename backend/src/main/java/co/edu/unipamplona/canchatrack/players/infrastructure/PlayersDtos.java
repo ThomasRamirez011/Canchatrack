@@ -230,6 +230,13 @@ public final class PlayersDtos {
     public record AssignCategoryCoachRequest(UUID coachId) {
     }
 
+    /** Panel de tres evaluadores distintos para el jugador. */
+    public record AssignEvaluatorPanelRequest(List<UUID> evaluatorIds) {
+    }
+
+    public record EvaluatorPanelResponse(UUID playerId, List<UUID> evaluatorIds) {
+    }
+
     public record CategoryCoachResponse(UUID categoryId, UUID headCoachId, int playersUpdated) {
 
         static CategoryCoachResponse from(CategoryCoachChange change) {

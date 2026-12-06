@@ -492,3 +492,13 @@ button { font: inherit; }
 .documents-version { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--muted); }
 .documents-upload { padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: #f8fafc; }
 @media (max-width: 640px) { .documents-row { grid-template-columns: 1fr; } }
+
+.evaluation-modal { width: min(720px, 100%); max-height: calc(100vh - 40px); display: flex; flex-direction: column; }
+.evaluation-body { padding: 14px 22px; display: grid; gap: 14px; overflow-y: auto; }
+.evaluation-block { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; font-size: 11px; }
+.evaluation-block > strong { color: var(--ink); font-size: 12px; }
+.evaluation-panel { display: grid; gap: 8px; }
+.evaluation-panel select, .evaluation-block .modal-actions select { min-height: 38px; padding: 0 10px; border: 1px solid var(--line); border-radius: 9px; background: white; color: var(--ink); font-size: 11px; }
+.evaluation-decisions { display: grid; gap: 6px; }
+.evaluation-decision { display: grid; gap: 3px; padding: 8px 10px; border-radius: 8px; background: #f8fafc; font-size: 10px; }
+.evaluation-block textarea { padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; font: inherit; font-size: 11px; color: var(--ink); }
