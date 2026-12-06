@@ -1121,6 +1121,32 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
+    patch:
+      tags: [players]
+      operationId: updatePlayer
+      summary: Corrige los datos de un jugador (solo coordinador).
+      description: |
+        Se envían los cinco campos completos y se validan con las mismas reglas que la inscripción. Un documento ya
+        registrado por otro jugador responde 409; un jugador retirado es de solo lectura (409). La auditoría
+        (`PLAYER_UPDATED`) registra qué campos cambiaron, no sus valores.
+      parameters:
+        - { name: playerId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdatePlayerRequest' }
+      responses:
+        '200':
+          description: Jugador actualizado (o sin cambios si los datos coinciden).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PlayerProfileResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
   /files:
     post:
       tags: [files]
@@ -2044,33 +2070,6 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PromotionResponse' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
-        '422': { $ref: '#/components/responses/ValidationFailed' }
-  /players/{playerId}:
-    patch:
-      tags: [players]
-      operationId: updatePlayer
-      summary: Corrige los datos de un jugador (solo coordinador).
-      description: |
-        Se envían los cinco campos completos y se validan con las mismas reglas que la inscripción. Un documento ya
-        registrado por otro jugador responde 409; un jugador retirado es de solo lectura (409). La auditoría
-        (`PLAYER_UPDATED`) registra qué campos cambiaron, no sus valores.
-      parameters:
-        - { name: playerId, in: path, required: true, schema: { type: string, format: uuid } }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/UpdatePlayerRequest' }
-      responses:
-        '200':
-          description: Jugador actualizado (o sin cambios si los datos coinciden).
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/PlayerProfileResponse' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }

@@ -91,7 +91,7 @@ class PlayerMaintenanceServiceTest {
             assertThat(change.status()).isEqualTo(PlayerStatus.WITHDRAWN);
             assertThat(players.rows.get(player.id()).status()).isEqualTo(PlayerStatus.WITHDRAWN);
         }
-        assertThat(history).hasSize(5).allMatch(h -> h.startsWith("WITHDRAW:") && h.contains(":Se mudó:"));
+        assertThat(history).hasSize(5).allMatch(h -> h.startsWith("WITHDRAW:") && h.endsWith(":Se mudó"));
         AuditRecord record = audit.inTransaction.get(0);
         assertThat(record.action()).isEqualTo("PLAYER_WITHDRAWN");
         assertThat(record.reason()).isEqualTo("Se mudó");
