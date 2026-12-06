@@ -3,6 +3,7 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import type { ApiUser, Callup, IneligibilityCause, MatchDetail, Venue } from "@/lib/api";
 import EnrollPlayerModal, { type DigitizeFormInput, type DigitizeResult, type GuardianLookupResult } from "./EnrollPlayerModal";
+import BillingPanel from "./BillingPanel";
 import EditPlayerModal from "./EditPlayerModal";
 import { CategoriesPanel, StaffPanel } from "./StaffSettings";
 
@@ -592,6 +593,7 @@ export default function CanchaTrackApp({ teams, players, events, venues, user, o
                   })}
                 </div>
               </div>
+              {canEnroll && <BillingPanel notify={showToast} onChanged={() => void onReload()} />}
             </section>
           ) : active === "Calendario" ? (
             <section className="calendar-layout">
