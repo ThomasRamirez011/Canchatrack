@@ -32,8 +32,9 @@ public class JdbcDashboardStore implements DashboardStore {
     @Override
     public List<TeamBase> teams() {
         return jdbc.query("""
-                SELECT c.id, c.name, coach.id AS coach_id, coach.full_name AS coach
+                SELECT c.id, c.name, coalesce(cc.id, coach.id) AS coach_id, coalesce(cc.full_name, coach.full_name) AS coach
                 FROM categories c
+                         LEFT JOIN users cc ON cc.id = c.head_coach_id
                          LEFT JOIN LATERAL (
                     SELECT u.id, u.full_name
                     FROM category_assignments ca

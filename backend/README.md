@@ -1004,6 +1004,24 @@ cuerpos. (4) Parámetros: `canchatrack.notifications.{sender, from, processor.{e
 **Pendiente.** Verificar contra un servidor SMTP real (solo se comprobó el tipado), avisos de otros módulos (convocatoria publicada, cierre de temporada), consulta y reintento manual de avisos `FAILED`, limpieza de avisos antiguos y una plantilla HTML con la identidad del club. Los recordatorios y
 el `.ics` de la agenda ya están (ver «Avisos de agenda»).
 
+## Mantenimiento de jugadores, entrenador por categoría y cuentas del personal (players, identity)
+
+Todo es de la coordinación y queda auditado.
+
+- **Corregir un jugador** — `PATCH /players/{id}` (nombre, apellido, documento y fecha de nacimiento, completos). Reglas de
+  `PlayerDataRules`; un documento ya usado responde 409; un jugador retirado es de solo lectura. La auditoría
+  (`PLAYER_UPDATED`) guarda **qué campos** cambiaron, no sus valores (son datos de un menor). Sin cambios no escribe nada.
+- **Retirar** — `POST /players/{id}/withdrawal` con motivo obligatorio (500 caracteres). Pasa a `WITHDRAWN` (estado final)
+  desde cualquier estado salvo `WITHDRAWN`, `REJECTED` y `SEASON_CLOSED`; conserva categoría e historial, libera el cupo y
+  sale de plantilla, asistencia y cobro. Transición `WITHDRAW` en `state_history` y `PLAYER_WITHDRAWN` en la auditoría.
+- **Entrenador titular de la categoría** — `PUT /categories/{id}/head-coach` (`coachId` nulo la deja sin entrenador); debe
+  ser una cuenta activa con rol `COACH`. V23 agrega `categories.head_coach_id`. Los jugadores **digitalizados** toman el
+  entrenador de su categoría —al digitalizarlos y cada vez que cambia—; las asignaciones decididas por el comité o por un
+  ascenso conservan el entrenador con que se tomaron. El tablero muestra primero el de la categoría.
+- **Cuentas del personal** — `GET /users` (sin acudientes ni contraseñas) y `POST /users/{id}/status` (`ACTIVE` o
+  `DISABLED`). Deshabilitar impide nuevos inicios de sesión y revoca los refresh tokens; no se puede deshabilitar la cuenta
+  propia ni al último coordinador activo. `USER_DISABLED` / `USER_ENABLED` en la auditoría.
+
 ## Contenedor e integración continua
 
 - **`Dockerfile`** (multi-etapa): compila con Maven 3.9 y Temurin 21, extrae las capas de Spring Boot y ejecuta sobre `eclipse-temurin:21-jre-alpine` con un

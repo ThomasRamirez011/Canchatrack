@@ -18,6 +18,7 @@ import {
   reinstatePlayer,
   scheduleEvent,
   suspendPlayer,
+  withdrawPlayer,
   type ClubOverview,
   type Session,
   type Venue,
@@ -113,12 +114,14 @@ export default function ClubApp() {
 
   const fail = (failure: unknown, fallback: string) => ({ ok: false as const, error: failure instanceof Error ? failure.message : fallback });
 
-  const handleSetPlayerStatus = async (player: PlayerData, mode: "suspend" | "reinstate", reason: string) => {
+  const handleSetPlayerStatus = async (player: PlayerData, mode: "suspend" | "reinstate" | "withdraw", reason: string) => {
     try {
       if (mode === "suspend") await suspendPlayer(player.id, reason);
+      else if (mode === "withdraw") await withdrawPlayer(player.id, reason);
       else await reinstatePlayer(player.id, reason || undefined);
       await load();
-      return { ok: true as const, message: mode === "suspend" ? `${player.name} fue deshabilitado.` : `${player.name} fue rehabilitado.` };
+      const done = mode === "suspend" ? "fue deshabilitado" : mode === "withdraw" ? "fue retirado" : "fue rehabilitado";
+      return { ok: true as const, message: `${player.name} ${done}.` };
     } catch (failure) {
       return fail(failure, "No fue posible cambiar el estado del jugador.");
     }
@@ -250,6 +253,7 @@ export default function ClubApp() {
       onDownloadReport={handleDownloadReport}
       onLookupGuardian={handleLookupGuardian}
       onDigitizePlayer={handleDigitizePlayer}
+      onReload={load}
     />
   );
 }
