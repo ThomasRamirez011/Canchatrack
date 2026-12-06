@@ -464,6 +464,20 @@ del acudiente; cuál de los dos se deja para producción se decide tras probar e
   documentos que la radicación del acudiente; auditado como `ENROLLMENT_SUBMITTED_ASSISTED` (los rechazos como
   `ENROLLMENT_REJECTED` con rol `COORDINATOR`).
 
+### Digitalización de jugadores ya inscritos
+
+Los jugadores que ya se inscribieron de forma **presencial** (decisión del autor, 2026-12-05) se pasan a la base de datos sin
+repetir el trámite: no hay convocatoria, acta del comité, matrícula, documentos ni autorización que subir.
+
+- `POST /players/digitized` (coordinador): crea al jugador, lo vincula a su acudiente (principal; ficha de `GET /guardians/lookup`
+  o `POST /guardians/assisted`) y lo deja **`ACTIVE`** en la categoría indicada (`categoryId`: activa y con cupo; 409
+  `CATEGORY_FULL`). Un documento ya registrado responde 409 y no se reutiliza el expediente. Auditado como `PLAYER_DIGITIZED`; la
+  transición queda en `state_history` (`DIGITIZE`).
+- Migración **V22**: nuevo tipo de asignación `DIGITIZED` (sin acta ni ronda) y `head_coach_id` pasa a ser **opcional**. El
+  entrenador titular queda sin asignar hasta que existan cuentas de entrenador; mientras tanto el jugador no tiene panel de
+  evaluadores, así que no puede entrar en evaluación hasta que se le asigne uno.
+- El jugador entra al cobro mensual por estar activo. La exportación de plantilla lo incluye aunque no tenga entrenador.
+
 Límites: un acudiente recién creado solo puede inscribirse en una convocatoria **abierta** (la habilitación excepcional se concede
 a un acudiente que ya existe); la búsqueda por documento no deja rastro de auditoría; y no se avisa por correo al radicar
 (igual que en el camino del acudiente).

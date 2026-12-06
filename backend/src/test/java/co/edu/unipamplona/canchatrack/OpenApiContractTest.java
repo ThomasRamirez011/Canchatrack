@@ -675,6 +675,32 @@ class OpenApiContractTest {
         assertThat(documents.get("maxItems")).isEqualTo(co.edu.unipamplona.canchatrack.documents.application.EnrollmentDocumentService.MAX_ATTACHMENTS);
     }
 
+    @SuppressWarnings("unchecked")
+    @Test
+    void digitizationEndpointIsDocumentedAuthenticatedAndMatchesTheDtos() throws Exception {
+        Map<String, Object> spec = load();
+        Map<String, Object> paths = (Map<String, Object>) spec.get("paths");
+        Map<String, Object> schemas = (Map<String, Object>) ((Map<String, Object>) spec.get("components")).get("schemas");
+
+        Map<String, Object> digitize = (Map<String, Object>) ((Map<String, Object>) paths.get("/players/digitized")).get("post");
+        assertThat(digitize).isNotNull().doesNotContainKey("security");
+        assertThat(((Map<String, Object>) digitize.get("responses")).keySet()).contains("201", "401", "403", "409", "422");
+
+        Map<String, String> dtos = Map.of(
+                "DigitizePlayerRequest", "co.edu.unipamplona.canchatrack.players.infrastructure.PlayersDtos$DigitizePlayerRequest",
+                "DigitizedPlayerResponse", "co.edu.unipamplona.canchatrack.players.infrastructure.PlayersDtos$DigitizedPlayerResponse");
+        for (Map.Entry<String, String> dto : dtos.entrySet()) {
+            Map<String, Object> documented = (Map<String, Object>) schemas.get(dto.getKey());
+            assertThat(documented).as("esquema %s", dto.getKey()).isNotNull();
+            List<String> actual = Arrays.stream(Class.forName(dto.getValue()).getRecordComponents())
+                    .map(java.lang.reflect.RecordComponent::getName).toList();
+            assertThat(((Map<String, Object>) documented.get("properties")).keySet())
+                    .as("campos de %s", dto.getKey()).containsExactlyInAnyOrderElementsOf(actual);
+        }
+        Map<String, Object> request = (Map<String, Object>) schemas.get("DigitizePlayerRequest");
+        assertThat((List<String>) request.get("required")).containsExactlyInAnyOrder("guardianId", "categoryId", "player");
+    }
+
     private Map<String, Object> load() throws Exception {
         try (InputStream in = getClass().getResourceAsStream(SPEC)) {
             assertThat(in).as("%s en el classpath", SPEC).isNotNull();

@@ -1004,6 +1004,39 @@ paths:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
+  /players/digitized:
+    post:
+      tags: [players]
+      operationId: digitizePlayer
+      summary: Digitaliza a un jugador ya inscrito de forma presencial (solo coordinador).
+      description: |
+        Registra directamente a un jugador cuya inscripción ya se hizo en papel: queda en la categoría indicada, vinculado
+        al acudiente (`GET /guardians/lookup` o `POST /guardians/assisted`) y en estado `ACTIVE`. No hay convocatoria, acta
+        del comité, matrícula ni documentos; el entrenador titular queda sin asignar (`headCoachId` nulo) hasta que existan
+        cuentas de entrenador, y el jugador no tiene panel de evaluadores. El cobro mensual lo alcanza por estar activo.
+
+        La categoría debe existir, estar activa y tener cupo (409 CATEGORY_FULL). Un documento ya registrado se informa como
+        conflicto (409 RESOURCE_STATE_CONFLICT) y no se reutiliza el expediente. Se audita como `PLAYER_DIGITIZED` y la
+        transición queda en `state_history`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DigitizePlayerRequest' }
+      responses:
+        '201':
+          description: Jugador digitalizado y activo.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DigitizedPlayerResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: Documento ya registrado (RESOURCE_STATE_CONFLICT) o categoría sin cupo (CATEGORY_FULL).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
   /players:
     get:
       tags: [players]
@@ -3091,7 +3124,7 @@ components:
         playerStatus: { $ref: '#/components/schemas/PlayerStatus' }
         categoryId: { type: string, format: uuid }
         categoryName: { type: string }
-        headCoachId: { type: string, format: uuid }
+        headCoachId: { type: [string, 'null'], format: uuid, description: Entrenador titular; nulo en jugadores digitalizados hasta que se asigne uno. }
         evaluatorIds:
           type: array
           items: { type: string, format: uuid }
@@ -3526,6 +3559,23 @@ components:
           maxItems: 20
           description: Documentos iniciales (opcionales). Cada tipo y cada archivo se usan una sola vez; los sube la coordinación.
           items: { $ref: '#/components/schemas/EnrollmentDocument' }
+    DigitizePlayerRequest:
+      type: object
+      required: [guardianId, categoryId, player]
+      properties:
+        guardianId: { type: string, format: uuid, description: Ficha del acudiente (id de `GET /guardians/lookup` o `POST /guardians/assisted`). }
+        categoryId: { type: string, format: uuid, description: Categoría activa con cupo en la que queda el jugador. }
+        player: { $ref: '#/components/schemas/EnrollmentPlayer' }
+        relationship: { type: string, maxLength: 40, examples: [Madre] }
+    DigitizedPlayerResponse:
+      type: object
+      required: [playerId, playerCode, playerStatus, categoryId, categoryName]
+      properties:
+        playerId: { type: string, format: uuid }
+        playerCode: { type: string }
+        playerStatus: { $ref: '#/components/schemas/PlayerStatus' }
+        categoryId: { type: string, format: uuid }
+        categoryName: { type: string }
     AssistedGuardianRequest:
       type: object
       required: [email, fullName, documentType, documentNumber]

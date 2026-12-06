@@ -182,8 +182,7 @@ async function parseError(response: Response): Promise<ApiError> {
 
 async function send(path: string, init: RequestInit, token?: string): Promise<Response> {
   const headers = new Headers(init.headers);
-  // Un FormData (subida de archivos) lleva su propio Content-Type con el límite multipart: no se fuerza JSON.
-  if (init.body && !(init.body instanceof FormData)) headers.set("Content-Type", "application/json");
+  if (init.body) headers.set("Content-Type", "application/json");
   if (!headers.has("Accept")) headers.set("Accept", "application/json");
   if (token) headers.set("Authorization", `Bearer ${token}`);
   try {
@@ -339,13 +338,7 @@ export async function downloadCsv(path: string, fileName: string): Promise<void>
   URL.revokeObjectURL(url);
 }
 
-// ---------- inscripción asistida por la coordinación ----------
-
-export type OpenCall = { id: string; name: string; startAt: string; endAt: string; instructions: string | null };
-
-export function fetchOpenCalls(): Promise<OpenCall[]> {
-  return authed<OpenCall[]>("/calls/open");
-}
+// ---------- digitalización de jugadores por la coordinación ----------
 
 export type GuardianProfile = {
   id: string;
@@ -378,37 +371,24 @@ export function createAssistedGuardian(input: NewGuardianInput): Promise<Guardia
   });
 }
 
-export type UploadedFile = { id: string; originalName: string; contentType: string; sizeBytes: number };
-
-export function uploadFile(file: File): Promise<UploadedFile> {
-  const form = new FormData();
-  form.append("file", file);
-  return authed<UploadedFile>("/files", { method: "POST", body: form });
-}
-
-export type AssistedEnrollmentInput = {
-  callId: string;
+export type DigitizePlayerInput = {
   guardianId: string;
+  categoryId: string;
   relationship?: string;
-  consentEvidenceFileId: string;
   player: { firstName: string; lastName: string; documentType: string; documentNumber: string; birthDate: string };
 };
 
-export type EnrollmentReceipt = {
-  enrollmentId: string;
-  filingCode: string;
+export type DigitizedPlayer = {
   playerId: string;
   playerCode: string;
   playerStatus: string;
-  callId: string;
-  submittedAt: string;
-  viaException: boolean;
-  attachedDocuments: number;
-  missingDocuments: string[];
+  categoryId: string;
+  categoryName: string;
 };
 
-export function submitAssistedEnrollment(input: AssistedEnrollmentInput): Promise<EnrollmentReceipt> {
-  return authed<EnrollmentReceipt>("/enrollments/assisted", {
+/** Registra a un jugador ya inscrito de forma presencial: queda activo en su categoría (sin convocatoria ni comité). */
+export function digitizePlayer(input: DigitizePlayerInput): Promise<DigitizedPlayer> {
+  return authed<DigitizedPlayer>("/players/digitized", {
     method: "POST",
     body: JSON.stringify({ ...input, relationship: input.relationship?.trim() || null }),
   });

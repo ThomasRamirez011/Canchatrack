@@ -5,9 +5,9 @@ import {
   ApiError,
   confirmCallup,
   createAssistedGuardian,
+  digitizePlayer,
   downloadCsv,
   fetchMatchByEvent,
-  fetchOpenCalls,
   fetchOverview,
   fetchVenues,
   loadSession,
@@ -17,16 +17,14 @@ import {
   recordPayment,
   reinstatePlayer,
   scheduleEvent,
-  submitAssistedEnrollment,
   suspendPlayer,
-  uploadFile,
   type ClubOverview,
   type Session,
   type Venue,
 } from "@/lib/api";
 import { formatMoney, mapOverview } from "@/lib/map-overview";
-import CanchaTrackApp, { type CallupLoad, type OpenCallsLoad, type NewEventInput, type PlayerData, type ReportKind, type TeamData } from "./CanchaTrackApp";
-import type { EnrollFormInput, EnrollResult, GuardianLookupResult } from "./EnrollPlayerModal";
+import CanchaTrackApp, { type CallupLoad, type NewEventInput, type PlayerData, type ReportKind, type TeamData } from "./CanchaTrackApp";
+import type { DigitizeFormInput, DigitizeResult, GuardianLookupResult } from "./EnrollPlayerModal";
 import LoginScreen from "./LoginScreen";
 
 type Phase = "starting" | "login" | "loading" | "ready" | "failed";
@@ -126,14 +124,6 @@ export default function ClubApp() {
     }
   };
 
-  const handleLoadOpenCalls = async (): Promise<OpenCallsLoad> => {
-    try {
-      return { ok: true, calls: await fetchOpenCalls() };
-    } catch (failure) {
-      return fail(failure, "No fue posible consultar las convocatorias abiertas.");
-    }
-  };
-
   const handleLookupGuardian = async (documentType: string, documentNumber: string): Promise<GuardianLookupResult> => {
     try {
       return { ok: true, guardian: await lookupGuardian(documentType, documentNumber) };
@@ -142,7 +132,7 @@ export default function ClubApp() {
     }
   };
 
-  const handleEnrollPlayer = async (input: EnrollFormInput): Promise<EnrollResult> => {
+  const handleDigitizePlayer = async (input: DigitizeFormInput): Promise<DigitizeResult> => {
     let guardianCreated = false;
     try {
       let guardian = input.guardian.mode === "existing" ? input.guardian.guardian : null;
@@ -162,20 +152,18 @@ export default function ClubApp() {
         }
       }
       if (!guardian) throw new Error("No fue posible determinar al acudiente.");
-      const evidence = await uploadFile(input.signedForm);
-      const receipt = await submitAssistedEnrollment({
-        callId: input.callId,
+      const player = await digitizePlayer({
         guardianId: guardian.id,
+        categoryId: input.categoryId,
         relationship: input.relationship,
-        consentEvidenceFileId: evidence.id,
         player: input.player,
       });
       await load();
-      return { ok: true, receipt, guardianCreated, guardianEmail: guardian.email };
+      return { ok: true, player, guardianCreated, guardianEmail: guardian.email };
     } catch (failure) {
       const fieldErrors = failure instanceof ApiError ? Object.values(failure.fieldErrors) : [];
-      const prefix = guardianCreated ? "El acudiente quedó registrado, pero la inscripción no se completó. " : "";
-      return { ok: false, error: prefix + (failure instanceof Error ? failure.message : "No fue posible inscribir al jugador."), fieldErrors };
+      const prefix = guardianCreated ? "El acudiente quedó registrado, pero el jugador no se registró. " : "";
+      return { ok: false, error: prefix + (failure instanceof Error ? failure.message : "No fue posible registrar al jugador."), fieldErrors };
     }
   };
 
@@ -260,9 +248,8 @@ export default function ClubApp() {
       onProposeCallup={handleProposeCallup}
       onConfirmCallup={handleConfirmCallup}
       onDownloadReport={handleDownloadReport}
-      onLoadOpenCalls={handleLoadOpenCalls}
       onLookupGuardian={handleLookupGuardian}
-      onEnrollPlayer={handleEnrollPlayer}
+      onDigitizePlayer={handleDigitizePlayer}
     />
   );
 }
