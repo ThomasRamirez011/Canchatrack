@@ -17,7 +17,7 @@ RUN mvn -B -q -ntp -DskipTests package \
     && java -Djarmode=tools -jar application.jar extract --layers --destination extracted
 
 # ---- Etapa 2: ejecución ---------------------------------------------------------------------------
-FROM eclipse-temurin:21-jre-alpine
+FROM eclipse-temurin:25-jre-alpine
 # Parches de los paquetes del sistema (busybox, openssl…) publicados después de construir la imagen base; el escaneo de
 # Trivy falla con CVE HIGH que ya tienen corrección.
 RUN apk upgrade --no-cache
