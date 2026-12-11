@@ -270,6 +270,20 @@ export function scheduleEvent(input: ScheduleEventInput): Promise<unknown> {
   return authed("/events", { method: "POST", body: JSON.stringify(input) });
 }
 
+export type ScheduleMatchInput = {
+  categoryId: string;
+  venueId: string;
+  headCoachId: string;
+  opponent: string;
+  startAt: string; // ISO-8601 con zona
+  endAt: string;
+};
+
+/** Programa un partido amistoso (sin torneo). Solo coordinación (RF-032). */
+export function scheduleMatch(input: ScheduleMatchInput): Promise<unknown> {
+  return authed("/matches", { method: "POST", body: JSON.stringify(input) });
+}
+
 export function recordPayment(playerId: string, chargeId: string, amount: number): Promise<unknown> {
   return authed(`/players/${playerId}/payments`, {
     method: "POST",

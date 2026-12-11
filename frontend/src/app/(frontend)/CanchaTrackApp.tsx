@@ -47,7 +47,8 @@ export type PlayerData = {
 
 export type NewEventInput = {
   categoryId: string;
-  eventType: "TRAINING" | "EVALUATION";
+  eventType: "TRAINING" | "EVALUATION" | "FRIENDLY_MATCH";
+  opponent?: string;
   venueId: string;
   date: string;
   time: string;
@@ -237,7 +238,7 @@ export default function CanchaTrackApp({ teams, players, events, venues, user, o
   const [selectedTeam, setSelectedTeam] = useState(teams[0]?.label ?? "");
   const [unreadNotifications, setUnreadNotifications] = useState(3);
   const [eventModalOpen, setEventModalOpen] = useState(false);
-  const [eventForm, setEventForm] = useState({ eventType: "TRAINING", venueId: venues[0]?.id ?? "", date: todayLocal(), time: "16:30", endTime: "18:00" });
+  const [eventForm, setEventForm] = useState({ eventType: "TRAINING", opponent: "", venueId: venues[0]?.id ?? "", date: todayLocal(), time: "16:30", endTime: "18:00" });
   const [eventError, setEventError] = useState("");
   const [verifyingPlayerId, setVerifyingPlayerId] = useState("");
   const [calendarMonth, setCalendarMonth] = useState(todayLocal().slice(0, 7));
@@ -293,6 +294,10 @@ export default function CanchaTrackApp({ teams, players, events, venues, user, o
       setEventError("Selecciona un escenario.");
       return;
     }
+    if (eventForm.eventType === "FRIENDLY_MATCH" && !eventForm.opponent.trim()) {
+      setEventError("Escribe el nombre del rival.");
+      return;
+    }
     if (eventForm.endTime <= eventForm.time) {
       setEventError("La hora de fin debe ser posterior a la de inicio.");
       return;
@@ -301,7 +306,8 @@ export default function CanchaTrackApp({ teams, players, events, venues, user, o
     setIsCreatingEvent(true);
     const result = await onCreateEvent({
       categoryId: team.id,
-      eventType: eventForm.eventType as "TRAINING" | "EVALUATION",
+      eventType: eventForm.eventType as "TRAINING" | "EVALUATION" | "FRIENDLY_MATCH",
+      opponent: eventForm.opponent.trim(),
       venueId: eventForm.venueId,
       date: eventForm.date,
       time: eventForm.time,
@@ -701,8 +707,15 @@ export default function CanchaTrackApp({ teams, players, events, venues, user, o
                 <select value={eventForm.eventType} onChange={(event) => setEventForm({ ...eventForm, eventType: event.target.value })}>
                   <option value="TRAINING">Entrenamiento</option>
                   <option value="EVALUATION">Evaluación</option>
+                  <option value="FRIENDLY_MATCH">Partido amistoso</option>
                 </select>
               </label>
+              {eventForm.eventType === "FRIENDLY_MATCH" && (
+                <label>
+                  Rival
+                  <input type="text" maxLength={150} value={eventForm.opponent} placeholder="Nombre del equipo rival" onChange={(event) => setEventForm({ ...eventForm, opponent: event.target.value })} required />
+                </label>
+              )}
               <label>
                 Escenario
                 <select value={eventForm.venueId} onChange={(event) => setEventForm({ ...eventForm, venueId: event.target.value })}>
