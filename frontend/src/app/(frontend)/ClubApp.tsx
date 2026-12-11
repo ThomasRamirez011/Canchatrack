@@ -19,6 +19,7 @@ import {
   recordPayment,
   reinstatePlayer,
   scheduleEvent,
+  scheduleMatch,
   suspendPlayer,
   withdrawPlayer,
   type ClubOverview,
@@ -104,17 +105,16 @@ export default function ClubApp() {
   const handleCreateEvent = async (input: NewEventInput): Promise<{ ok: true; message: string } | { ok: false; error: string }> => {
     const team = data?.teams.find((item) => item.id === input.categoryId);
     if (!team?.coachId) return { ok: false, error: "Esta categoría aún no tiene entrenador asignado." };
+    const startAt = `${input.date}T${input.time}:00${CLUB_OFFSET}`;
+    const endAt = `${input.date}T${input.endTime}:00${CLUB_OFFSET}`;
     try {
-      await scheduleEvent({
-        eventType: input.eventType,
-        categoryId: input.categoryId,
-        venueId: input.venueId,
-        headCoachId: team.coachId,
-        startAt: `${input.date}T${input.time}:00${CLUB_OFFSET}`,
-        endAt: `${input.date}T${input.endTime}:00${CLUB_OFFSET}`,
-      });
+      if (input.eventType === "FRIENDLY_MATCH") {
+        await scheduleMatch({ categoryId: input.categoryId, venueId: input.venueId, headCoachId: team.coachId, opponent: input.opponent ?? "", startAt, endAt });
+      } else {
+        await scheduleEvent({ eventType: input.eventType, categoryId: input.categoryId, venueId: input.venueId, headCoachId: team.coachId, startAt, endAt });
+      }
       await load();
-      return { ok: true, message: "El evento fue agregado al calendario." };
+      return { ok: true, message: input.eventType === "FRIENDLY_MATCH" ? "El partido fue agregado al calendario." : "El evento fue agregado al calendario." };
     } catch (failure) {
       return { ok: false, error: failure instanceof Error ? failure.message : "No fue posible crear el evento." };
     }
