@@ -623,13 +623,13 @@ export default function CanchaTrackApp({ teams, players, events, venues, user, o
                 <div className="calendar-legend"><span><i className="training-dot" /> Entrenamiento</span><span><i className="match-dot" /> Partido</span><span><i className="other-dot" /> Otra actividad</span></div>
               </div>
               <div className="panel agenda-panel">
-                <div className="panel-heading"><div><div className="section-title">Actividades del equipo</div><div className="section-subtitle">{teamEvents.length} eventos programados</div></div></div>
+                <div className="panel-heading"><div><div className="section-title">Actividades del equipo</div><div className="section-subtitle">{eventsThisMonth.length} {eventsThisMonth.length === 1 ? "evento programado" : "eventos programados"} en {monthTitle}</div></div></div>
                 <div className="agenda-list">
-                  {teamEvents.length ? teamEvents.map(event => {
+                  {eventsThisMonth.length ? eventsThisMonth.map(event => {
                     const date = new Date(event.date);
                     const weekday = new Intl.DateTimeFormat("es-CO", { weekday: "short", timeZone: "UTC" }).format(date).replace(".", "").toUpperCase();
                     return <div className="agenda-row" key={event.id}><div className="agenda-date"><span>{weekday}</span><strong>{String(date.getUTCDate()).padStart(2, "0")}</strong></div><i className={`${event.type}-line`} /><div className="agenda-copy"><strong>{event.title}</strong><span>{event.time} · {event.location}</span></div>{canTakeAttendance && event.type !== "match" && <Button variant="ghost" onClick={() => setAttendanceEvent(event)}>Asistencia</Button>}</div>;
-                  }) : <div className="agenda-empty">No hay actividades programadas para esta categoría.</div>}
+                  }) : <div className="agenda-empty">No hay actividades programadas para este mes.</div>}
                 </div>
               </div>
             </section>
