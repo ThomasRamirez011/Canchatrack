@@ -284,6 +284,18 @@ export function scheduleMatch(input: ScheduleMatchInput): Promise<unknown> {
   return authed("/matches", { method: "POST", body: JSON.stringify(input) });
 }
 
+export type RescheduleInput = { venueId: string; startAt: string; endAt: string };
+
+/** Reprograma un entrenamiento o evaluación (avisa a acudientes y entrenador). Solo coordinación. */
+export function rescheduleEvent(eventId: string, input: RescheduleInput): Promise<unknown> {
+  return authed(`/events/${eventId}/reschedule`, { method: "POST", body: JSON.stringify(input) });
+}
+
+/** Reprograma un partido; el id es el del partido, no el de su evento. */
+export function rescheduleMatch(matchId: string, input: RescheduleInput): Promise<unknown> {
+  return authed(`/matches/${matchId}/reschedule`, { method: "POST", body: JSON.stringify(input) });
+}
+
 export function recordPayment(playerId: string, chargeId: string, amount: number): Promise<unknown> {
   return authed(`/players/${playerId}/payments`, {
     method: "POST",

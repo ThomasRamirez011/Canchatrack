@@ -20,6 +20,8 @@ import {
   reinstatePlayer,
   scheduleEvent,
   scheduleMatch,
+  rescheduleEvent,
+  rescheduleMatch,
   suspendPlayer,
   withdrawPlayer,
   type ClubOverview,
@@ -27,7 +29,7 @@ import {
   type Venue,
 } from "@/lib/api";
 import { formatMoney, mapOverview } from "@/lib/map-overview";
-import CanchaTrackApp, { type CallupLoad, type NewEventInput, type PlayerData, type ReportKind, type TeamData } from "./CanchaTrackApp";
+import CanchaTrackApp, { type CallupLoad, type NewEventInput, type UpdateEventInput, type PlayerData, type ReportKind, type TeamData } from "./CanchaTrackApp";
 import type { DigitizeFormInput, DigitizeResult, GuardianLookupResult } from "./EnrollPlayerModal";
 import LoginScreen from "./LoginScreen";
 import GuardianPortal from "./GuardianPortal";
@@ -117,6 +119,28 @@ export default function ClubApp() {
       return { ok: true, message: input.eventType === "FRIENDLY_MATCH" ? "El partido fue agregado al calendario." : "El evento fue agregado al calendario." };
     } catch (failure) {
       return { ok: false, error: failure instanceof Error ? failure.message : "No fue posible crear el evento." };
+    }
+  };
+
+  const handleUpdateEvent = async (input: UpdateEventInput): Promise<{ ok: true; message: string } | { ok: false; error: string }> => {
+    const { event } = input;
+    const body = {
+      venueId: input.venueId,
+      startAt: `${input.date}T${input.time}:00${CLUB_OFFSET}`,
+      endAt: `${input.date}T${input.endTime}:00${CLUB_OFFSET}`,
+    };
+    try {
+      if (event.type === "match") {
+        const detail = await fetchMatchByEvent(event.categoryId, event.id);
+        if (!detail) return { ok: false, error: "No se encontró el partido de este evento." };
+        await rescheduleMatch(detail.match.id, body);
+      } else {
+        await rescheduleEvent(event.id, body);
+      }
+      await load();
+      return { ok: true, message: "El evento fue reprogramado y se avisó del cambio." };
+    } catch (failure) {
+      return { ok: false, error: failure instanceof Error ? failure.message : "No fue posible guardar los cambios." };
     }
   };
 
@@ -278,6 +302,7 @@ export default function ClubApp() {
       user={session.user}
       onLogout={() => signOut()}
       onCreateEvent={handleCreateEvent}
+      onUpdateEvent={handleUpdateEvent}
       onRecordPayment={handleRecordPayment}
       onSetPlayerStatus={handleSetPlayerStatus}
       onLoadCallup={handleLoadCallup}

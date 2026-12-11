@@ -55,6 +55,14 @@ export type NewEventInput = {
   endTime: string;
 };
 
+export type UpdateEventInput = {
+  event: EventData;
+  venueId: string;
+  date: string;
+  time: string;
+  endTime: string;
+};
+
 type ActionOutcome = { ok: true; message: string } | { ok: false; error: string };
 export type CallupLoad = { ok: true; detail: MatchDetail | null } | { ok: false; error: string };
 export type ReportKind = "attendance" | "receivables" | "roster";
@@ -87,6 +95,7 @@ export type EventData = {
   time: string;
   location: string;
   startAt: string;
+  endTime: string;
 };
 
 type IconName =
@@ -202,7 +211,7 @@ function Sidebar({ active, setActive, open, onClose, paymentCount, user, onLogou
   );
 }
 
-export default function CanchaTrackApp({ teams, players, events, venues, user, onLogout, onCreateEvent, onRecordPayment, onSetPlayerStatus, onLoadCallup, onProposeCallup, onConfirmCallup, onDownloadReport, onLookupGuardian, onDigitizePlayer, onReload }: {
+export default function CanchaTrackApp({ teams, players, events, venues, user, onLogout, onCreateEvent, onUpdateEvent, onRecordPayment, onSetPlayerStatus, onLoadCallup, onProposeCallup, onConfirmCallup, onDownloadReport, onLookupGuardian, onDigitizePlayer, onReload }: {
   teams: TeamData[];
   players: PlayerData[];
   events: EventData[];
@@ -210,6 +219,7 @@ export default function CanchaTrackApp({ teams, players, events, venues, user, o
   user: ApiUser;
   onLogout: () => void;
   onCreateEvent: (input: NewEventInput) => Promise<ActionOutcome>;
+  onUpdateEvent: (input: UpdateEventInput) => Promise<ActionOutcome>;
   onRecordPayment: (playerId: string, chargeId: string, amount: number, playerName: string) => Promise<ActionOutcome>;
   onSetPlayerStatus: (player: PlayerData, mode: "suspend" | "reinstate" | "withdraw", reason: string) => Promise<ActionOutcome>;
   onLoadCallup: (categoryId: string, eventId: string) => Promise<CallupLoad>;
@@ -246,6 +256,10 @@ export default function CanchaTrackApp({ teams, players, events, venues, user, o
   const [statusModal, setStatusModal] = useState<{ player: PlayerData; mode: "suspend" | "reinstate" | "withdraw" } | null>(null);
   const [editPlayer, setEditPlayer] = useState<PlayerData | null>(null);
   const [attendanceEvent, setAttendanceEvent] = useState<EventData | null>(null);
+  const [editingEvent, setEditingEvent] = useState<EventData | null>(null);
+  const [editForm, setEditForm] = useState({ venueId: "", date: "", time: "", endTime: "" });
+  const [editError, setEditError] = useState("");
+  const [isSavingEdit, setIsSavingEdit] = useState(false);
   const [documentsPlayer, setDocumentsPlayer] = useState<PlayerData | null>(null);
   const [evaluationPlayer, setEvaluationPlayer] = useState<PlayerData | null>(null);
   const [statusReason, setStatusReason] = useState("");
@@ -286,6 +300,39 @@ export default function CanchaTrackApp({ teams, players, events, venues, user, o
     const nextEvent = events.find((event) => event.categoryId === nextTeam?.id && event.date >= todayLocal());
     if (nextEvent) setCalendarMonth(nextEvent.date.slice(0, 7));
     showToast(`Ahora estás viendo ${teamLabel}`);
+  };
+  const openEditEvent = (event: EventData) => {
+    setEditError("");
+    setEditForm({
+      venueId: venues.find((venue) => venue.name === event.location)?.id ?? venues[0]?.id ?? "",
+      date: event.date,
+      time: event.time,
+      endTime: event.endTime,
+    });
+    setEditingEvent(event);
+  };
+  const submitEditEvent = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!editingEvent) return;
+    if (!editForm.venueId) {
+      setEditError("Selecciona un escenario.");
+      return;
+    }
+    if (editForm.endTime <= editForm.time) {
+      setEditError("La hora de fin debe ser posterior a la de inicio.");
+      return;
+    }
+    setEditError("");
+    setIsSavingEdit(true);
+    const result = await onUpdateEvent({ event: editingEvent, ...editForm });
+    setIsSavingEdit(false);
+    if (!result.ok) {
+      setEditError(result.error);
+      return;
+    }
+    setCalendarMonth(editForm.date.slice(0, 7));
+    setEditingEvent(null);
+    showToast(result.message);
   };
   const submitEvent = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -634,7 +681,7 @@ export default function CanchaTrackApp({ teams, players, events, venues, user, o
                   {eventsThisMonth.length ? eventsThisMonth.map(event => {
                     const date = new Date(event.date);
                     const weekday = new Intl.DateTimeFormat("es-CO", { weekday: "short", timeZone: "UTC" }).format(date).replace(".", "").toUpperCase();
-                    return <div className="agenda-row" key={event.id}><div className="agenda-date"><span>{weekday}</span><strong>{String(date.getUTCDate()).padStart(2, "0")}</strong></div><i className={`${event.type}-line`} /><div className="agenda-copy"><strong>{event.title}</strong><span>{event.time} · {event.location}</span></div>{canTakeAttendance && event.type !== "match" && <Button variant="ghost" onClick={() => setAttendanceEvent(event)}>Asistencia</Button>}</div>;
+                    return <div className="agenda-row" key={event.id}><div className="agenda-date"><span>{weekday}</span><strong>{String(date.getUTCDate()).padStart(2, "0")}</strong></div><i className={`${event.type}-line`} /><div className="agenda-copy"><strong>{event.title}</strong><span>{event.time} · {event.location}</span></div>{canTakeAttendance && event.type !== "match" && <Button variant="ghost" onClick={() => setAttendanceEvent(event)}>Asistencia</Button>}{canEnroll && new Date(event.startAt) > new Date() && <Button variant="ghost" onClick={() => openEditEvent(event)}>Editar</Button>}</div>;
                   }) : <div className="agenda-empty">No hay actividades programadas para este mes.</div>}
                 </div>
               </div>
@@ -799,6 +846,41 @@ export default function CanchaTrackApp({ teams, players, events, venues, user, o
       )}
       {documentsPlayer && (
         <PlayerDocumentsModal player={documentsPlayer} onClose={() => setDocumentsPlayer(null)} onChanged={() => { void onReload(); }} />
+      )}
+      {editingEvent && (
+        <div className="modal-layer" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !isSavingEdit) setEditingEvent(null); }}>
+          <section className="player-modal" role="dialog" aria-modal="true" aria-labelledby="edit-event-title">
+            <div className="modal-heading">
+              <div><div className="section-title" id="edit-event-title">Editar evento</div><div className="section-subtitle">{editingEvent.title}. Se avisará del cambio a los acudientes y al entrenador.</div></div>
+              <button type="button" onClick={() => setEditingEvent(null)} disabled={isSavingEdit} aria-label="Cerrar"><Icon name="close" /></button>
+            </div>
+            <form className="player-form event-form" onSubmit={submitEditEvent}>
+              <label>
+                Escenario
+                <select value={editForm.venueId} onChange={(event) => setEditForm({ ...editForm, venueId: event.target.value })}>
+                  {venues.map((venue) => <option key={venue.id} value={venue.id}>{venue.name}</option>)}
+                </select>
+              </label>
+              <label>
+                Fecha
+                <input type="date" value={editForm.date} onChange={(event) => setEditForm({ ...editForm, date: event.target.value })} required />
+              </label>
+              <label>
+                Inicio
+                <input type="time" value={editForm.time} onChange={(event) => setEditForm({ ...editForm, time: event.target.value })} required />
+              </label>
+              <label>
+                Fin
+                <input type="time" value={editForm.endTime} onChange={(event) => setEditForm({ ...editForm, endTime: event.target.value })} required />
+              </label>
+              {editError && <div className="form-error form-wide"><Icon name="alert" />{editError}</div>}
+              <div className="modal-actions form-wide">
+                <button type="button" className="button button-soft" onClick={() => setEditingEvent(null)} disabled={isSavingEdit}>Cancelar</button>
+                <button type="submit" className="button button-primary" disabled={isSavingEdit}>{isSavingEdit ? "Guardando…" : "Guardar cambios"}</button>
+              </div>
+            </form>
+          </section>
+        </div>
       )}
       {attendanceEvent && (
         <AttendanceModal event={attendanceEvent} onClose={() => setAttendanceEvent(null)} onChanged={(message) => { void onReload(); showToast(message); }} />
