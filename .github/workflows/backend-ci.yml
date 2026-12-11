@@ -1,16 +1,18 @@
 # Pipeline del backend: pruebas completas (unitarias + integración con Testcontainers) y construcción de la imagen con un
-# smoke test del contenedor. Solo corre cuando cambia backend/ o este archivo; el frontend (Figma Make) no lo dispara.
+# smoke test del contenedor. Solo corre cuando cambia api/, el contrato openapi.yaml o este archivo; el frontend no lo dispara.
 name: backend-ci
 
 on:
   pull_request:
     paths:
-      - "backend/**"
+      - "api/**"
+      - "openapi.yaml"
       - ".github/workflows/backend-ci.yml"
   push:
     branches: [main]
     paths:
-      - "backend/**"
+      - "api/**"
+      - "openapi.yaml"
       - ".github/workflows/backend-ci.yml"
   workflow_dispatch:
 
@@ -29,7 +31,7 @@ jobs:
     timeout-minutes: 30
     defaults:
       run:
-        working-directory: backend
+        working-directory: api
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -38,7 +40,7 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: maven
-          cache-dependency-path: backend/pom.xml
+          cache-dependency-path: api/pom.xml
 
       # Docker Engine 29 exige API >= 1.40 y el docker-java de Testcontainers 1.21.x usa 1.32 por defecto.
       # Mismo arreglo que en las máquinas de desarrollo: fijar la versión de la API.
@@ -89,7 +91,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: cobertura-jacoco
-          path: backend/target/site/jacoco
+          path: api/target/site/jacoco
           if-no-files-found: warn
           retention-days: 14
 
@@ -99,8 +101,8 @@ jobs:
         with:
           name: informes-de-pruebas
           path: |
-            backend/target/surefire-reports
-            backend/target/failsafe-reports
+            api/target/surefire-reports
+            api/target/failsafe-reports
           retention-days: 7
 
   image:
@@ -112,7 +114,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Construir la imagen
-        run: docker build -t canchatrack-backend:ci backend
+        run: docker build -t canchatrack-backend:ci api
 
       - name: Smoke test del contenedor (perfil dev contra PostgreSQL 16)
         run: |
