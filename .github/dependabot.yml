@@ -7,18 +7,18 @@ updates:
     schedule:
       interval: weekly
   - package-ecosystem: maven
-    directory: /backend
+    directory: /api
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
   - package-ecosystem: docker
-    directory: /backend
+    directory: /api
     schedule:
       interval: weekly
   # No se vigila la raíz: es la plantilla de Figma Make (Payload en beta fijada en bloque, sin despliegue desde GitHub).
-  # El front real es /frontend (GitHub Pages).
+  # El front real es /web (GitHub Pages).
   - package-ecosystem: npm
-    directory: /frontend
+    directory: /web
     schedule:
       interval: weekly
     open-pull-requests-limit: 5

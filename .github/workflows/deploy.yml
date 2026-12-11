@@ -14,7 +14,7 @@ name: deploy
 
 on:
   # Disparo automático (deuda D22): solo si el pipeline real `backend-ci` terminó en `main` por un push. `backend-ci` solo corre cuando
-  # cambia backend/ o su propio workflow, así que los cambios de documentación no despliegan. La imagen se publica sola, pero la puesta
+  # cambia api/, openapi.yaml o su propio workflow, así que los cambios de documentación no despliegan. La imagen se publica sola, pero la puesta
   # en producción espera la aprobación del entorno `production`; sin aprobación no se despliega nada.
   workflow_run:
     workflows: [backend-ci]
@@ -58,7 +58,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}     # secreto dinámico; ninguna contraseña en claro
       - name: Construir y publicar (la etiqueta inmutable es el SHA del commit)
         run: |
-          docker build -t "$IMAGE:${{ steps.meta.outputs.tag }}" backend
+          docker build -t "$IMAGE:${{ steps.meta.outputs.tag }}" api
           docker push "$IMAGE:${{ steps.meta.outputs.tag }}"
 
   deploy:
